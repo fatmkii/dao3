@@ -210,8 +210,9 @@ function callRegisterHintModal() {
 }
 
 
-onMounted(() => {
-    if (!isAndroidApp.value && !(localStorage.getItem('Binggan') && localStorage.getItem('Token')) && route.path == '/') {
+onMounted(async () => {
+    await router.isReady()
+    if (!isAndroidApp.value && !(localStorage.getItem('Binggan') && localStorage.getItem('Token')) && route.path === '/') {
         //当没有localstorage没有登录信息，且路由在首页时，自动弹出登录modal
         LoginModalCom.value?.show()
     }

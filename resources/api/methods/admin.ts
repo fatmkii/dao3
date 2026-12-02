@@ -528,6 +528,23 @@ const dailyDataGetter = (params: dailyDataGetterParams) => {
     return methodInstance
 }
 
+export interface CreatedInviteData {
+    invite_code: string,
+    expires_at: string,
+}
+
+interface InviteConfirmationData {
+    requires_confirmation: true,
+    redeemed_count: number,
+    active_unused_count: number,
+}
+
+export const generateInvitePoster = (email: string | null, confirmDuplicate: boolean) => commonAlova.Post<CreatedInviteData | InviteConfirmationData>(
+    '/api/admin/invites',
+    { email, confirm_duplicate: confirmDuplicate },
+    { name: 'generateInvitePoster', localCache: null },
+)
+
 export {
     deleteLoudspeakerParams, deleteLoudspeakerPoster, deleteThreadParams, deleteThreadPoster, deletePostParams, deletePostPoster,
     recoveryPostParams, recoveryPostPoster, deleteAllPostParams, deleteAllPostPoster, userBanParams, userBanPoster,

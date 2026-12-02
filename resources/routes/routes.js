@@ -4,6 +4,7 @@ import { useAndroidAppBridge } from '@/composables/useAndroidAppBridge'
 const routes = [
     { path: '/', name: 'Homepage', component: () => import('@/vue/Home/Home.vue') },
     { path: '/accuse', name: 'accuse', component: () => import('@/vue/Accuse/AccusePage.vue') },
+    { path: '/invite', name: 'invite', component: () => import('@/vue/Invite/InvitePage.vue') },
     { path: '/:pathMatch(.*)*', name: 'Page404', component: () => import('@/vue/Errors/404.vue') },
     {
         path: '/forum/:forumId/:page?',

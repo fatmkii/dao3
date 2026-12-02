@@ -33,6 +33,8 @@ $redactedRequestData = static function (Request $request): array {
     return $data;
 };
 
+$isInviteApi = static fn (Request $request): bool => $request->routeIs('admin.invites.store', 'invite.redeem');
+
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__ . '/../routes/web.php',
@@ -59,7 +61,30 @@ return Application::configure(basePath: dirname(__DIR__))
             fn (Request $request) => $request->is('api/threads/*/first-post'),
         ]);
     })
-    ->withExceptions(function (Exceptions $exceptions) use ($redactedRequestData) {
+    ->withExceptions(function (Exceptions $exceptions) use ($redactedRequestData, $isInviteApi) {
+
+        $exceptions->report(function (PDOException|RedisException $e) use ($isInviteApi) {
+            $request = request();
+            if ($isInviteApi($request)) {
+                // Storage exceptions can include the invite code, email or binggan in their bindings.
+                Log::error('Invitation registration storage error', [
+                    'route' => $request->route()->getName(),
+                    'exception_class' => $e::class,
+                    'sql_state' => $e instanceof PDOException ? ($e->errorInfo[0] ?? null) : null,
+                ]);
+
+                return false;
+            }
+        });
+
+        $exceptions->render(function (PDOException|RedisException $e, Request $request) use ($isInviteApi) {
+            if ($isInviteApi($request)) {
+                return response()->json([
+                    'code' => $e instanceof PDOException ? ResponseCode::DATABASE_FAILED : ResponseCode::DEFAULT,
+                    'message' => '暂时无法处理邀请码，请稍后再试。',
+                ], 500);
+            }
+        });
 
         $exceptions->render(function (RouteNotFoundException $e, Request $request) {
             Log::error('Route not found', [

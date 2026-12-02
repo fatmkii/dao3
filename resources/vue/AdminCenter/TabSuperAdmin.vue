@@ -1,5 +1,6 @@
 <template>
     <n-flex style="max-width: 450px;">
+        <InviteGeneratorForm />
         <n-divider dashed style="margin-top: 8px;margin-bottom: 8px;">
             <n-text style="font-size: 0.875rem;">奖罚olo </n-text>
         </n-divider>
@@ -101,6 +102,7 @@ import { FButton, FInput } from '@custom'
 import { useRequest } from 'alova'
 import { NDivider, NFlex, NForm, NFormItem, NInputNumber, NSelect, NSwitch, NText, NA, type FormInst, type FormRules, } from 'naive-ui'
 import { computed, ref } from 'vue'
+import InviteGeneratorForm from './InviteGeneratorForm.vue'
 
 //基础数据
 const userStore = useUserStore()

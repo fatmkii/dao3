@@ -99,6 +99,8 @@ return [
         'livewire*',
         'nova-api*',
         'pulse*',
+        'api/admin/invites',
+        'api/invite/redeem',
     ],
 
     'ignore_commands' => [

@@ -22,7 +22,12 @@ class UserRegistrationService
     {
         [$isOpen] = NewBingganChecker::check();
 
-        return (bool) GlobalSetting::get('new_binggan') && $isOpen;
+        return $this->isEnabled() && $isOpen;
+    }
+
+    public function isEnabled(): bool
+    {
+        return (bool) GlobalSetting::get('new_binggan');
     }
 
     public function ipCooldownDays(string $ip): ?int
@@ -83,8 +88,17 @@ LUA,
     public function complete(User $user, string $ip): void
     {
         Redis::setex('reg_record_'.$ip, self::IP_COOLDOWN_SECONDS, 1);
-        Redis::setex('new_user_'.$user->binggan, self::NEW_USER_SECONDS, 1);
+        $this->markNewUser($user);
+        $this->queueCreatedLocationLookup($user, $ip);
+    }
 
+    public function markNewUser(User $user): bool
+    {
+        return (bool) Redis::setex('new_user_'.$user->binggan, self::NEW_USER_SECONDS, 1);
+    }
+
+    public function queueCreatedLocationLookup(User $user, string $ip): void
+    {
         ProcessUserCreatedLocation::dispatch([
             'IP' => $ip,
             'user_id' => $user->id,

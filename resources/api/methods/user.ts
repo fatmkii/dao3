@@ -82,6 +82,12 @@ const userRegisterPoster = (registerKey: string) => commonAlova.Post<userRegiste
     }
 )
 
+const inviteRedeemPoster = (inviteCode: string) => commonAlova.Post<userRegisterData>(
+    '/api/invite/redeem',
+    { invite_code: inviteCode },
+    { name: 'inviteRedeemPoster', localCache: null },
+)
+
 //打赏用户功能
 interface userRewardParams {
     binggan: string,
@@ -569,7 +575,7 @@ const setUserCharaPoster = (params: setUserCharaParams) => {
 
 export {
     userDataGetter, userData, userDataResponse, myEmojiDataGetter, myEmojiData,
-    userRegisterPoster, userRewardParams, userRewardPoster,
+    userRegisterPoster, inviteRedeemPoster, userRewardParams, userRewardPoster,
     waterUnlockPoster, waterUnlockParams, myEmojisSetPoster, myEmojisSetParams, myEmojisAddPoster, myEmojisAddParams,
     pingbiciSetParams, pingbiciSetPoster,
     checkRegisterRecordGetter, checkRegisterRecordData, incomeDataGetter, incomeSumDataGetter, incomeData, incomeParams,

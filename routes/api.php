@@ -14,6 +14,7 @@ use App\Http\Controllers\API\HongbaoController;
 use App\Http\Controllers\API\HongbaoPostController;
 use App\Http\Controllers\API\MobileSessionController;
 use App\Http\Controllers\API\PostController;
+use App\Http\Controllers\API\RegistrationInviteController;
 use App\Http\Controllers\API\ThreadController;
 use App\Http\Controllers\API\ThreadFirstPostController;
 use App\Http\Controllers\API\UserController;
@@ -78,8 +79,11 @@ Route::prefix('user')->middleware('auth:sanctum')->group(function () {
     Route::post('/show_bank', [UserController::class, 'show_bank_deposit'])->middleware('CheckBinggan:show'); //查询银行存款
 });
 
+Route::post('/invite/redeem', [RegistrationInviteController::class, 'redeem'])->name('invite.redeem');
+
 //Admin系列
 Route::prefix('admin')->middleware('auth:sanctum')->group(function () {
+    Route::post('/invites', [RegistrationInviteController::class, 'store'])->name('admin.invites.store');
     Route::post('/thread_delete', [AdminController::class, 'thread_delete']); //删主题
     Route::delete('/post_delete/{post_id}', [AdminController::class, 'post_delete']); //删帖
     Route::put('/post_recover/{post_id}', [AdminController::class, 'post_recover']); //恢复帖子
