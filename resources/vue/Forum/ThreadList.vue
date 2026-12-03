@@ -66,7 +66,7 @@
 
 <script setup lang="ts">
 import { delayThreadDeleter, type threadData } from '@/api/methods/threads'
-import { useBrowseLogger } from '@/js/func/browseLogger'
+import { pageForFloor, useBrowseLogger } from '@/js/func/browseLogger'
 import showDialog from '@/js/func/showDialog'
 import { useCommonStore } from '@/stores/common'
 import { FButton } from '@custom'
@@ -143,7 +143,7 @@ function toThreadPage(threadId: number) {
     const routerParams = {
         name: 'thread',
         // 不固定楼层hash，让主题页始终根据最新浏览记录恢复进度
-        params: { threadId: threadId, page: Math.ceil((browseLoggerData.value[threadId]!.floor + 1) / 200) }
+        params: { threadId, page: pageForFloor(browseLoggerData.value[threadId]!.floor) }
     }
     if (props.newWindowToPost) {
         //新窗口打开时，先解析域名再进行打开
