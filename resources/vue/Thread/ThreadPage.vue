@@ -20,7 +20,7 @@
             <LoudspeakerComponent v-if="commonStore.userCustom.loudspeakerPosition === 'top'" />
             <!-- 浏览进度弹出提示 -->
             <BrowseLogger :page="page" :thread-id="threadId" :posts-list-loading="postsListLoading"
-                :disable-scroll="Boolean(search)" :is-search="Boolean(search)" />
+                :metadata="browseMetadata" :is-search="Boolean(search)" />
         </template>
         <template v-if="!postsListLoading && showThis">
             <!-- 标题 -->
@@ -205,8 +205,9 @@
 <script setup lang="ts">
 import { accuseCreatePoster, type AccuseCreateParams } from '@/api/methods/accuse'
 import { newPostPoster, postGetter, postsBatchGetter, type newPostParams, type postData } from '@/api/methods/posts'
-import { postsListGetter, type getPostsListParams } from '@/api/methods/threads'
+import { postsListGetter, type getPostsListParams, type postsListData } from '@/api/methods/threads'
 import { useEcho } from '@/js/echo.js'
+import { pageForFloor, useBrowseLogger, type BrowseMetadata } from '@/js/func/browseLogger'
 import getNewPostKey from '@/js/func/getNewPostKey'
 import { renderIcon } from '@/js/func/renderIcon'
 import { useCommonStore } from '@/stores/common'
@@ -435,6 +436,33 @@ const postsListParams = computed<getPostsListParams>(() => {
     }
 })
 
+const browseLogger = useBrowseLogger()
+const browseVisit = shallowRef<{
+    threadId: number
+    page: number
+    search?: string
+    metadata: BrowseMetadata
+}>()
+const browseMetadata = computed(() => {
+    const visit = browseVisit.value
+    if (visit?.threadId === props.threadId && visit.page === props.page && visit.search === props.search) {
+        return visit.metadata
+    }
+})
+
+function recordBrowseVisit(data: postsListData, params: Record<string, unknown>) {
+    const thread = data.thread_data
+    if (!isActive.value || route.name !== 'thread' || Number(route.params.threadId) !== thread.id ||
+        Number(route.params.page || 1) !== params.page || route.query.search !== params.search_content) return
+
+    const metadata = {
+        title: thread.title,
+        lastPage: Math.max(1, props.search ? pageForFloor(thread.posts_num) : data.posts_data.lastPage),
+    }
+    browseLogger.recordVisit(thread.id, metadata)
+    browseVisit.value = { threadId: thread.id, page: props.page, search: props.search, metadata }
+}
+
 //获取回复列表数据（监听props变更）
 const { loading: postsListLoading, data: postsListData, onSuccess: postsListOnSuccess, onError: postsListOnError, send: sendpostsListGetter } = useWatcher(
     () => postsListGetter(postsListParams.value),
@@ -442,6 +470,7 @@ const { loading: postsListLoading, data: postsListData, onSuccess: postsListOnSu
     { initialData: {}, immediate: true, }
 );
 postsListOnSuccess((event) => {
+    recordBrowseVisit(event.data, event.method.config.params)
     document.title = event.data.thread_data.title
     nextTick(() => {
         //如果地址有#hash，则滚动到对应hash并高亮显示
@@ -496,7 +525,8 @@ function handleFetchPostsList(remind: boolean = false) {
     remindFetch.value = remind
     fetchPostsList(postsListGetter(postsListParams.value))//刷新回复列表数据
 }
-fetchPostsListOnSuccess(() => {
+fetchPostsListOnSuccess((event) => {
+    recordBrowseVisit(event.data, event.method.config.params)
     PostItemComs.value.forEach((element: InstanceType<typeof PostItem>) => {
         element.refreshBattleData()
     });

@@ -28,7 +28,7 @@ const thread = {
     title: '浏览进度测试主题',
     sub_title: '',
     random_heads_group: 1,
-    posts_num: 399,
+    posts_num: 599,
     title_color: null,
     anti_jingfen: false,
     nissin_date: null,
@@ -105,23 +105,28 @@ async function mockBrowseLoggerApis(page: Page) {
             },
         });
     });
-    await page.route(`**/api/threads/${threadId}**`, (route) => route.fulfill({
-        json: {
-            code: 200,
-            message: 'success',
-            data: {
-                forum_data: forum,
-                thread_data: thread,
-                posts_data: {
-                    currentPage: 2,
-                    lastPage: 2,
-                    data: Array.from({ length: 200 }, (_, index) => post(index + 200)),
+    await page.route(`**/api/threads/${threadId}**`, (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        const currentPage = Number(params.get('page') ?? 1);
+        const floors = Array.from({ length: 200 }, (_, index) => post(index + (currentPage - 1) * 200));
+        return route.fulfill({
+            json: {
+                code: 200,
+                message: 'success',
+                data: {
+                    forum_data: forum,
+                    thread_data: thread,
+                    posts_data: {
+                        currentPage,
+                        lastPage: params.has('search_content') ? 1 : 3,
+                        data: currentPage === 1 ? floors : [post(0), ...floors],
+                    },
+                    your_post_floors: [],
+                    watermark_string: 'test-watermark',
                 },
-                your_post_floors: [],
-                watermark_string: 'test-watermark',
             },
-        },
-    }));
+        });
+    });
     await page.route('**/api/loudspeaker/show**', (route) => route.fulfill({
         json: { code: 200, message: 'success', data: [] },
     }));
@@ -129,6 +134,8 @@ async function mockBrowseLoggerApis(page: Page) {
 
 async function initializeStorage(page: Page, floor: number) {
     await page.addInitScript(({ id, initialFloor }) => {
+        if (sessionStorage.getItem('browseFixtureInitialized')) return;
+        sessionStorage.setItem('browseFixtureInitialized', 'true');
         localStorage.setItem('Binggan', 'test_binggan');
         localStorage.setItem('Token', 'test-token');
         localStorage.setItem('userMyEmoji:test_binggan', JSON.stringify({
@@ -177,4 +184,167 @@ test('an explicit floor hash remains stable after a refresh', async ({ page }) =
 
     await expect(page).toHaveURL(new RegExp(`/thread/${threadId}/2#f_220$`));
     await expect(page.getByText('№220', { exact: true })).toBeInViewport();
+});
+
+async function openHistory(page: Page) {
+    const expand = page.getByRole('button', { name: '展开侧栏' });
+    const history = page.getByRole('button', { name: '浏览历史' });
+    await expect(expand.or(history).first()).toBeVisible();
+    if (await expand.isVisible()) await expand.click();
+    await history.click();
+    const dialog = page.getByRole('dialog', { name: '浏览历史' });
+    await expect(dialog).toBeVisible();
+    return dialog;
+}
+
+test('history uses local data and offers all three jumps in the sidebar', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await initializeStorage(page, 260);
+    await mockBrowseLoggerApis(page);
+    await page.goto(`/forum/${forum.id}`);
+    await expect(page.getByRole('button', { name: '展开侧栏' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '浏览历史' })).toBeHidden();
+    const threadRequests: string[] = [];
+    page.on('request', (request) => {
+        if (new URL(request.url()).pathname.startsWith('/api/threads/')) threadRequests.push(request.url());
+    });
+    const empty = await openHistory(page);
+    await expect(empty.getByText('暂无浏览历史')).toBeVisible();
+    expect(threadRequests).toEqual([]);
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: /260楼/ }).click();
+    await expect(page.getByText('№260', { exact: true })).toBeInViewport();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const samePage = await openHistory(page);
+    const beforeResume = threadRequests.length;
+    await samePage.getByRole('link', { name: '浏览到 260 楼' }).click();
+    await expect(samePage).toBeHidden();
+    await expect(page.getByText('№260', { exact: true })).toBeInViewport();
+    expect(threadRequests).toHaveLength(beforeResume);
+
+    await (await openHistory(page)).getByRole('link', { name: '最新一页' }).click();
+    await expect(page).toHaveURL(new RegExp(`/thread/${threadId}/3$`));
+    await expect(page.getByText('№400', { exact: true })).toBeAttached();
+    await (await openHistory(page)).getByRole('link', { name: thread.title }).click();
+    await expect(page).toHaveURL(new RegExp(`/thread/${threadId}$`));
+    await expect(page.getByText('№1', { exact: true })).toBeAttached();
+
+    await page.goto(`/forum/${forum.id}`);
+    await (await openHistory(page)).getByRole('link', { name: '浏览到 260 楼' }).click();
+    await expect(page.getByText('№260', { exact: true })).toBeInViewport();
+});
+
+test('history deduplicates visits, renews progress and hides expired entries', async ({ page }) => {
+    await initializeStorage(page, 210);
+    await mockBrowseLoggerApis(page);
+    const now = Date.now();
+    await page.clock.setFixedTime(now);
+    const longTitle = '上次浏览的长标题'.repeat(20);
+    await page.goto(`/forum/${forum.id}`);
+    await page.evaluate(({ now, longTitle }) => {
+        const entry = (title: string, visitedAt: number) => ({
+            floor: 0, expireTime: visitedAt + 86_400_000, visit: { title, lastPage: 1, visitedAt },
+        });
+        const log = JSON.parse(localStorage.getItem('browseLogger')!);
+        log[124] = entry(longTitle, now - 1000);
+        log[125] = entry('已过期的主题', now - 86_400_000);
+        localStorage.setItem('browseLogger', JSON.stringify(log));
+    }, { now, longTitle });
+    await page.goto(`/thread/${threadId}/2`);
+    await expect(page.getByText('№210', { exact: true })).toBeInViewport();
+    await page.clock.setFixedTime(now + 5000);
+    await page.locator('#f_250').evaluate(element => {
+        window.scrollBy(0, element.getBoundingClientRect().top - 95);
+    });
+    await expect.poll(() => page.evaluate(id => JSON.parse(localStorage.getItem('browseLogger')!)[id], threadId))
+        .toMatchObject({ floor: 250, expireTime: now + 5000 + 86_400_000, visit: { visitedAt: now + 5000 } });
+
+    await page.clock.setFixedTime(now + 10_000);
+    await page.goto(`/thread/${threadId}?search=回复`);
+    await expect(page.getByText('№1', { exact: true })).toBeAttached();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const dialog = await openHistory(page);
+    await expect(dialog.getByRole('listitem')).toHaveCount(2);
+    const first = dialog.getByRole('listitem').first();
+    await expect(first.getByRole('link', { name: thread.title })).toBeVisible();
+    await expect(first.getByRole('link', { name: '浏览到 250 楼' })).toBeVisible();
+    await expect(first.getByRole('link', { name: '最新一页' })).toHaveAttribute('href', `/thread/${threadId}/3`);
+    const longLink = dialog.getByRole('link', { name: longTitle });
+    await expect(longLink).toBeVisible();
+    expect(await longLink.locator('.n-ellipsis').evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
+    await expect.poll(() => page.evaluate(id => JSON.parse(localStorage.getItem('browseLogger')!)[id], threadId))
+        .toMatchObject({ floor: 250, expireTime: now + 10_000 + 86_400_000, visit: { visitedAt: now + 10_000 } });
+
+    await page.route('**/api/threads/124**', route =>
+        route.fulfill({ json: { code: 23410, message: '主题已被日清' } }));
+    await longLink.click();
+    await expect(page.getByText('主题已被日清', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect((await openHistory(page)).getByRole('link', { name: longTitle })).toBeVisible();
+});
+
+test('history keeps only the ten most recent topics and preserves older reading progress', async ({ page }) => {
+    await initializeStorage(page, 210);
+    await mockBrowseLoggerApis(page);
+    await page.goto(`/forum/${forum.id}`, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: /210楼/ }).waitFor();
+    await page.evaluate(id => {
+        const log = JSON.parse(localStorage.getItem('browseLogger')!);
+        const now = Date.now();
+        for (let index = 1; index <= 12; index++) {
+            const visitedAt = now - (13 - index) * 1000;
+            log[id + index] = {
+                floor: index,
+                expireTime: visitedAt + 86_400_000,
+                visit: { title: `历史主题 ${index}`, lastPage: 1, visitedAt },
+            };
+        }
+        localStorage.setItem('browseLogger', JSON.stringify(log));
+    }, threadId);
+
+    const dialog = await openHistory(page);
+    await expect(dialog.getByRole('listitem')).toHaveCount(10);
+    await expect(dialog.getByRole('listitem').first().getByRole('link', { name: '历史主题 12' })).toBeVisible();
+    await expect(dialog.getByRole('link', { name: '历史主题 2', exact: true })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+
+    await page.getByRole('button', { name: /210楼/ }).click();
+    await expect(page.getByText('№210', { exact: true })).toBeInViewport();
+    const updated = await openHistory(page);
+    await expect(updated.getByRole('listitem')).toHaveCount(10);
+    await expect(updated.getByRole('listitem').first().getByRole('link', { name: thread.title })).toBeVisible();
+    await expect(updated.getByRole('link', { name: '历史主题 3', exact: true })).toHaveCount(0);
+    const saved = await page.evaluate(id => {
+        const log = JSON.parse(localStorage.getItem('browseLogger')!);
+        return { count: Object.values(log).filter(entry => (entry as { visit?: unknown }).visit).length, older: log[id + 3] };
+    }, threadId);
+    expect(saved.count).toBe(10);
+    expect(saved.older.floor).toBe(3);
+    expect(saved.older.visit).toBeUndefined();
+});
+
+test('history follows the new-window setting and logout clears its reading progress', async ({ page }) => {
+    await initializeStorage(page, 210);
+    await page.addInitScript(() => localStorage.setItem('new_window_to_post', 'true'));
+    await mockBrowseLoggerApis(page);
+    await page.route('**/api/logout', route => route.fulfill({ json: { code: 200, data: {} } }));
+    await page.goto(`/thread/${threadId}/2`);
+    await expect(page.getByText('№210', { exact: true })).toBeInViewport();
+    const dialog = await openHistory(page);
+    const link = dialog.getByRole('link', { name: '最新一页' });
+    await expect(link).toHaveAttribute('target', '_blank');
+    const popup = page.waitForEvent('popup');
+    await link.click();
+    const tab = await popup;
+    await expect(tab).toHaveURL(new RegExp(`/thread/${threadId}/3$`));
+    await tab.close();
+    await expect(dialog).toBeHidden();
+
+    await page.locator('img[src="/ui/user-center.png"]').click();
+    await page.getByText('退出饼干', { exact: true }).click();
+    await page.getByRole('button', { name: '确定', exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+    expect(await page.evaluate(() => localStorage.getItem('browseLogger'))).toBeNull();
 });
