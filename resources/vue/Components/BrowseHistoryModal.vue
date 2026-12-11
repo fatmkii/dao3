@@ -57,7 +57,7 @@ async function restoreSamePage() {
                     <n-text depth="3" tag="time" :datetime="new Date(entry.visitedAt).toISOString()">
                         {{ dayjs(entry.visitedAt).tz().format('M月D日 HH:mm') }}
                     </n-text>
-                    <router-link :to="{ name: 'thread', params: { threadId: entry.id, page: entry.lastPage } }"
+                    <router-link :to="{ name: 'thread', params: { threadId: entry.id, page: 'latest' } }"
                         :target="newWindow ? '_blank' : undefined" @click="show = false">
                         最新一页
                     </router-link>

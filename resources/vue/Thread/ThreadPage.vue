@@ -207,7 +207,7 @@ import { accuseCreatePoster, type AccuseCreateParams } from '@/api/methods/accus
 import { newPostPoster, postGetter, postsBatchGetter, type newPostParams, type postData } from '@/api/methods/posts'
 import { postsListGetter, type getPostsListParams, type postsListData } from '@/api/methods/threads'
 import { useEcho } from '@/js/echo.js'
-import { pageForFloor, useBrowseLogger, type BrowseMetadata } from '@/js/func/browseLogger'
+import { useBrowseLogger, type BrowseMetadata } from '@/js/func/browseLogger'
 import getNewPostKey from '@/js/func/getNewPostKey'
 import { renderIcon } from '@/js/func/renderIcon'
 import { useCommonStore } from '@/stores/common'
@@ -230,7 +230,7 @@ import { ArrowCircleLeft48Regular as Back } from '@vicons/fluent'
 import { EllipsisHorizontal as Dropdown, SearchOutline as SearchIcon } from '@vicons/ionicons5'
 import { useStorage } from '@vueuse/core'
 import { getScopedLocalStorage } from '@/js/androidAuth'
-import { useFetcher, useRequest, useWatcher } from 'alova'
+import { useRequest } from 'alova'
 import dayjs from 'dayjs'
 import { NCard, NDropdown, NEllipsis, NFlex, NIcon, NPopover, NSpin, NSwitch, NTag, NText, NTooltip, type DropdownOption } from 'naive-ui'
 import { computed, h, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
@@ -271,7 +271,7 @@ onDeactivated(() => {
 //组件props
 interface Props {
     threadId: number //来自路由
-    page: number //来自路由
+    page: getPostsListParams['page'] //来自路由
     search?: string//来自路由
 }
 const props = withDefaults(defineProps<Props>(), {
@@ -416,25 +416,23 @@ function dropdownSelect(key: 'deleteThread' | 'setTop' | 'cancelTop') {
 }
 
 //侦听分页器跳转路由
-const pageSelected = ref<number>(props.page)
+const page = computed(() => props.page === 'latest' ? 1 : props.page)
+const pageSelected = ref(page.value)
 function pageUpdate(toPage: number | undefined) {
     router.push({ name: "thread", params: { threadId: props.threadId, page: toPage }, query: { search: props.search } })
 }
-watch(() => props.page,
+watch(page,
     //其他代码router.push的时候，也需要同时变更pageSelected
     (page) => pageSelected.value = page
 )
 
-//useWathcer和useFetcher共用的回复列表数据请求参数
-const postsListParams = computed<getPostsListParams>(() => {
-    return {
-        threadId: props.threadId,
-        binggan: userStore.binggan!,
-        page: props.page,
-        searchContent: props.search,
-        noMentionMode: noMentionMode.value,
-    }
-})
+const postsListParams = computed(() => ({
+    threadId: props.threadId,
+    binggan: userStore.binggan!,
+    page: page.value,
+    searchContent: props.search,
+    noMentionMode: noMentionMode.value,
+}))
 
 const browseLogger = useBrowseLogger()
 const browseVisit = shallowRef<{
@@ -445,101 +443,156 @@ const browseVisit = shallowRef<{
 }>()
 const browseMetadata = computed(() => {
     const visit = browseVisit.value
-    if (visit?.threadId === props.threadId && visit.page === props.page && visit.search === props.search) {
+    if (visit?.threadId === props.threadId && visit.page === page.value && visit.search === props.search) {
         return visit.metadata
     }
 })
 
-function recordBrowseVisit(data: postsListData, params: Record<string, unknown>) {
+function recordBrowseVisit(data: postsListData) {
     const thread = data.thread_data
-    if (!isActive.value || route.name !== 'thread' || Number(route.params.threadId) !== thread.id ||
-        Number(route.params.page || 1) !== params.page || route.query.search !== params.search_content) return
+    if (thread.id !== props.threadId) return
 
-    const metadata = {
-        title: thread.title,
-        lastPage: Math.max(1, props.search ? pageForFloor(thread.posts_num) : data.posts_data.lastPage),
-    }
+    const metadata = { title: thread.title }
     browseLogger.recordVisit(thread.id, metadata)
-    browseVisit.value = { threadId: thread.id, page: props.page, search: props.search, metadata }
+    browseVisit.value = { threadId: thread.id, page: page.value, search: props.search, metadata }
 }
 
-//获取回复列表数据（监听props变更）
-const { loading: postsListLoading, data: postsListData, onSuccess: postsListOnSuccess, onError: postsListOnError, send: sendpostsListGetter } = useWatcher(
-    () => postsListGetter(postsListParams.value),
-    [() => props.threadId, () => props.page, () => props.search],
-    { initialData: {}, immediate: true, }
-);
-postsListOnSuccess((event) => {
-    recordBrowseVisit(event.data, event.method.config.params)
-    document.title = event.data.thread_data.title
-    nextTick(() => {
-        //如果地址有#hash，则滚动到对应hash并高亮显示
-        if (route.hash) {
-            const floorTarget = document.querySelector(route.hash)
-            floorTarget?.scrollIntoView({ block: "center", behavior: "auto" });
-            floorTarget?.classList.add('on-focus');//高亮显示该楼层
-        }
+const postsListData = ref<postsListData>({} as postsListData)
+const postsListLoading = ref(true)
+const postsListFetching = ref(false)
+let postsLoadGeneration = 0
+let resolvedLatestPath: string | undefined
 
-        // 愚人节彩蛋弹出
-        if (route.query.foolday === '1' && !noFoolday2026.value) {
-            //移除URL中foolday参数，避免刷新再次弹出
-            const query = { ...route.query }
-            delete query.foolday
-            router.replace({ query })
+function isCurrentPostsRequest(params: getPostsListParams) {
+    const requestedPage = route.params.page === 'latest' ? 'latest' : parseInt(String(route.params.page || '1'))
+    const search = requestedPage === 'latest' ? undefined : route.query.search
+    return isActive.value && route.name === 'thread' && parseInt(String(route.params.threadId)) === params.threadId &&
+        requestedPage === params.page && search === params.searchContent
+}
 
-            window.$dialog.warning({
-                title: '锅底混乱了！',
-                content: '群星回到了它应有的位置，小火锅的时空出现了混乱……似乎跳转到别的地方了',
-                positiveText: '确定',
-                negativeText: '咒姐别闹了',
-                onPositiveClick: () => { },
-                onNegativeClick: () => {
-                    noFoolday2026.value = true
-                }
-            })
-        }
-    })
-})
-postsListOnError((event) => {
+function showPostsError(error: unknown) {
     showThis.value = false
-    if (event.error.cause !== undefined && event.error.cause.code !== 401) { //401错误的话，在全局拦截器已经弹出错误框了
-        ForbiddenModalCom.value?.show({ errorCode: event.error.cause.code, message: event.error.message })
+    if (error instanceof Error && error.cause) {
+        const { code } = error.cause as { code: number }
+        if (code !== 401) {
+            ForbiddenModalCom.value?.show({ errorCode: code, message: error.message })
+        }
     }
-})
+}
 
-//因为组件用了KeepAlive，当组件重新激活的时候，重新获取一次数据。并且退出时清空一次输入内容。
-onActivated(() => {
-    sendpostsListGetter()
+async function loadPosts() {
+    const params = { ...postsListParams.value, page: props.page }
+    if (route.fullPath === resolvedLatestPath || !isCurrentPostsRequest(params)) return
+
+    const generation = ++postsLoadGeneration
+    postsListLoading.value = true
+    postsListFetching.value = false
     showThis.value = true
+
+    let data: postsListData
+    try {
+        data = await postsListGetter(params).send()
+    } catch (error) {
+        if (generation === postsLoadGeneration && isCurrentPostsRequest(params)) {
+            showPostsError(error)
+            postsListLoading.value = false
+        }
+        return
+    }
+
+    if (generation !== postsLoadGeneration || !isCurrentPostsRequest(params)) return
+    if (params.page === 'latest') {
+        const target = {
+            name: 'thread',
+            params: { threadId: params.threadId, page: data.posts_data.currentPage },
+            query: { ...route.query, search: undefined },
+            hash: route.hash,
+        }
+        const path = router.resolve(target).fullPath
+        // 这次路由替换复用末页响应。
+        resolvedLatestPath = path
+        try {
+            await router.replace(target)
+            await nextTick()
+        } finally {
+            if (resolvedLatestPath === path) resolvedLatestPath = undefined
+        }
+        if (generation !== postsLoadGeneration || route.fullPath !== path) return
+    }
+
+    postsListData.value = data
+    recordBrowseVisit(data)
+    document.title = data.thread_data.title
+    postsListLoading.value = false
+    await nextTick()
+    if (generation !== postsLoadGeneration || !isActive.value) return
+
+    //如果地址有#hash，则滚动到对应hash并高亮显示
+    if (route.hash) {
+        const floorTarget = document.querySelector(route.hash)
+        floorTarget?.scrollIntoView({ block: "center", behavior: "auto" })
+        floorTarget?.classList.add('on-focus')
+    }
+
+    // 愚人节彩蛋弹出
+    if (route.query.foolday === '1' && !noFoolday2026.value) {
+        const query = { ...route.query }
+        delete query.foolday
+        router.replace({ query })
+
+        window.$dialog.warning({
+            title: '锅底混乱了！',
+            content: '群星回到了它应有的位置，小火锅的时空出现了混乱……似乎跳转到别的地方了',
+            positiveText: '确定',
+            negativeText: '咒姐别闹了',
+            onPositiveClick: () => { },
+            onNegativeClick: () => {
+                noFoolday2026.value = true
+            }
+        })
+    }
+}
+
+watch([isActive, () => props.threadId, () => props.page, () => props.search], ([active]) => {
+    if (active) void loadPosts()
 })
 onDeactivated(() => {
-    postsListLoading.value = true //组件失活时，当做正在Loading，使页面隐藏直到新内容读取完成
+    postsLoadGeneration += 1
+    resolvedLatestPath = undefined
+    postsListLoading.value = true
     postInputCom.value?.resetInput()
 })
 
 //刷新回复列表数据
-const remindFetch = ref<boolean>(false)//用来判断是否弹出提醒的
-const { fetching: postsListFetching, onSuccess: fetchPostsListOnSuccess, onError: fetchPostsListOnError, fetch: fetchPostsList } = useFetcher();
-function handleFetchPostsList(remind: boolean = false) {
-    if (postsListFetching.value === true) return //防止多次点击
-    remindFetch.value = remind
-    fetchPostsList(postsListGetter(postsListParams.value))//刷新回复列表数据
+async function handleFetchPostsList(remind = false) {
+    if (postsListLoading.value || postsListFetching.value) return
+    if (props.page === 'latest') {
+        await loadPosts()
+        return
+    }
+
+    const params = postsListParams.value
+    const generation = postsLoadGeneration
+    const isCurrent = () => generation === postsLoadGeneration && isCurrentPostsRequest(params)
+    postsListFetching.value = true
+    try {
+        const data = await postsListGetter(params).send(true)
+        if (!isCurrent()) return
+        postsListData.value = data
+        recordBrowseVisit(data)
+        showThis.value = true
+        await nextTick()
+        if (!isCurrent()) return
+        PostItemComs.value.forEach(element => element.refreshBattleData())
+        if (remind && !commonStore.userCustom.lessToast) {
+            window.$message.success('已刷新数据')
+        }
+    } catch (error) {
+        if (isCurrent()) showPostsError(error)
+    } finally {
+        if (generation === postsLoadGeneration) postsListFetching.value = false
+    }
 }
-fetchPostsListOnSuccess((event) => {
-    recordBrowseVisit(event.data, event.method.config.params)
-    PostItemComs.value.forEach((element: InstanceType<typeof PostItem>) => {
-        element.refreshBattleData()
-    });
-    if (remindFetch.value && !commonStore.userCustom.lessToast) {
-        window.$message.success('已刷新数据')
-    }
-})
-fetchPostsListOnError((event) => {
-    showThis.value = false
-    if (event.error.cause !== undefined) {
-        ForbiddenModalCom.value?.show({ errorCode: event.error.cause.code, message: event.error.message })
-    }
-})
 
 //从postsListData抽离出threadData和forumData方便使用
 const postsDataRaw = computed(() => postsListData.value.posts_data.data)
@@ -550,7 +603,7 @@ const yourPostsList = computed(() => postsListData.value.your_post_floors)
 async function refreshHongbaoPost(postId: number) {
     const posts = postsDataRaw.value
     const threadId = props.threadId
-    const page = props.page
+    const activePage = page.value
     const search = props.search
     try {
         const post = await postGetter({
@@ -558,13 +611,13 @@ async function refreshHongbaoPost(postId: number) {
             thread_id: threadId,
             post_id: postId,
         }).send(true)
-        if (props.threadId !== threadId || props.page !== page || props.search !== search || postsDataRaw.value !== posts) return
+        if (props.threadId !== threadId || page.value !== activePage || props.search !== search || postsDataRaw.value !== posts) return
 
         const index = posts.findIndex((item) => item.id === postId)
         if (index >= 0) posts.splice(index, 1, post)
     } catch {
         // 详情已被移除等情况下，通过列表同步当前页。
-        if (props.threadId === threadId && props.page === page && props.search === search && postsDataRaw.value === posts) {
+        if (props.threadId === threadId && page.value === activePage && props.search === search && postsDataRaw.value === posts) {
             handleFetchPostsList()
         }
     }
@@ -667,7 +720,7 @@ const postListeningRequested = shallowRef(false)
 const postListeningReady = shallowRef(false)
 const postListeningStarting = computed(() => postListeningRequested.value && !postListeningReady.value)
 const postListenShowNextPage = shallowRef(false)
-const isLastPage = computed(() => props.page === (postsListLoading.value ? props.page : postsListData.value.posts_data.lastPage))
+const isLastPage = computed(() => postsListLoading.value || page.value === postsListData.value.posts_data.lastPage)
 const echo = useEcho()
 let postChannelSubscribed = false
 let postBroadcastDuringReconcile = false
@@ -754,7 +807,7 @@ async function fetchCurrentPageForReconcile(reason: string): Promise<boolean> {
         if (!postListeningRequested.value ||
             postListeningGeneration !== requestGeneration ||
             props.threadId !== requestParams.threadId ||
-            props.page !== requestParams.page ||
+            page.value !== requestParams.page ||
             props.search !== requestParams.searchContent
         ) {
             return false
@@ -826,7 +879,7 @@ function listenNewPost(response: broadcastNewPost) {
         postBroadcastDuringReconcile = true
         return
     }
-    if (response.post_floor >= props.page * 200) {
+    if (response.post_floor >= page.value * 200) {
         // 补齐本页后由补拉流程显示翻页提示。
         void reconcileCurrentPage('page-boundary')
         return

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
 const threadId = 123;
 
@@ -59,7 +59,7 @@ function post(floor: number) {
     };
 }
 
-async function mockBrowseLoggerApis(page: Page) {
+async function mockBrowseLoggerApis(page: Page | BrowserContext, getLastPage = () => 3) {
     await page.route('**/api/user/show', (route) => route.fulfill({
         json: {
             code: 200,
@@ -107,7 +107,8 @@ async function mockBrowseLoggerApis(page: Page) {
     });
     await page.route(`**/api/threads/${threadId}**`, (route) => {
         const params = new URL(route.request().url()).searchParams;
-        const currentPage = Number(params.get('page') ?? 1);
+        const lastPage = params.has('search_content') ? 1 : getLastPage();
+        const currentPage = params.get('page') === 'latest' ? lastPage : Number(params.get('page') ?? 1);
         const floors = Array.from({ length: 200 }, (_, index) => post(index + (currentPage - 1) * 200));
         return route.fulfill({
             json: {
@@ -115,10 +116,10 @@ async function mockBrowseLoggerApis(page: Page) {
                 message: 'success',
                 data: {
                     forum_data: forum,
-                    thread_data: thread,
+                    thread_data: { ...thread, posts_num: getLastPage() * 200 - 1 },
                     posts_data: {
                         currentPage,
-                        lastPage: params.has('search_content') ? 1 : 3,
+                        lastPage,
                         data: currentPage === 1 ? floors : [post(0), ...floors],
                     },
                     your_post_floors: [],
@@ -200,13 +201,15 @@ async function openHistory(page: Page) {
 test('history uses local data and offers all three jumps in the sidebar', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await initializeStorage(page, 260);
-    await mockBrowseLoggerApis(page);
+    let lastPage = 3;
+    await mockBrowseLoggerApis(page, () => lastPage);
     await page.goto(`/forum/${forum.id}`);
     await expect(page.getByRole('button', { name: '展开侧栏' })).toBeVisible();
     await expect(page.getByRole('button', { name: '浏览历史' })).toBeHidden();
-    const threadRequests: string[] = [];
+    const threadRequests: (string | null)[] = [];
     page.on('request', (request) => {
-        if (new URL(request.url()).pathname.startsWith('/api/threads/')) threadRequests.push(request.url());
+        const url = new URL(request.url());
+        if (url.pathname === `/api/threads/${threadId}`) threadRequests.push(url.searchParams.get('page'));
     });
     const empty = await openHistory(page);
     await expect(empty.getByText('暂无浏览历史')).toBeVisible();
@@ -223,9 +226,21 @@ test('history uses local data and offers all three jumps in the sidebar', async 
     await expect(page.getByText('№260', { exact: true })).toBeInViewport();
     expect(threadRequests).toHaveLength(beforeResume);
 
-    await (await openHistory(page)).getByRole('link', { name: '最新一页' }).click();
-    await expect(page).toHaveURL(new RegExp(`/thread/${threadId}/3$`));
-    await expect(page.getByText('№400', { exact: true })).toBeAttached();
+    lastPage = 4;
+    const beforeLatest = threadRequests.length;
+    const latest = (await openHistory(page)).getByRole('link', { name: '最新一页' });
+    expect(threadRequests).toHaveLength(beforeLatest);
+    await expect(latest).toHaveAttribute('href', `/thread/${threadId}/latest`);
+    await latest.click();
+    await expect(page).toHaveURL(new RegExp(`/thread/${threadId}/4$`));
+    await expect(page.getByText('№600', { exact: true })).toBeAttached();
+    expect(threadRequests.slice(beforeLatest)).toEqual(['latest']);
+
+    lastPage = 5;
+    await page.keyboard.press('Control+x');
+    await expect(page.getByText(`${thread.title} [999]`)).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/thread/${threadId}/4$`));
+    expect(threadRequests.slice(beforeLatest)).toEqual(['latest', '4']);
     await (await openHistory(page)).getByRole('link', { name: thread.title }).click();
     await expect(page).toHaveURL(new RegExp(`/thread/${threadId}$`));
     await expect(page.getByText('№1', { exact: true })).toBeAttached();
@@ -269,7 +284,7 @@ test('history deduplicates visits, renews progress and hides expired entries', a
     const first = dialog.getByRole('listitem').first();
     await expect(first.getByRole('link', { name: thread.title })).toBeVisible();
     await expect(first.getByRole('link', { name: '浏览到 250 楼' })).toBeVisible();
-    await expect(first.getByRole('link', { name: '最新一页' })).toHaveAttribute('href', `/thread/${threadId}/3`);
+    await expect(first.getByRole('link', { name: '最新一页' })).toHaveAttribute('href', `/thread/${threadId}/latest`);
     const longLink = dialog.getByRole('link', { name: longTitle });
     await expect(longLink).toBeVisible();
     expect(await longLink.locator('.n-ellipsis').evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
@@ -278,7 +293,7 @@ test('history deduplicates visits, renews progress and hides expired entries', a
 
     await page.route('**/api/threads/124**', route =>
         route.fulfill({ json: { code: 23410, message: '主题已被日清' } }));
-    await longLink.click();
+    await dialog.getByRole('listitem').filter({ hasText: longTitle }).getByRole('link', { name: '最新一页' }).click();
     await expect(page.getByText('主题已被日清', { exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect((await openHistory(page)).getByRole('link', { name: longTitle })).toBeVisible();
@@ -328,7 +343,7 @@ test('history keeps only the ten most recent topics and preserves older reading 
 test('history follows the new-window setting and logout clears its reading progress', async ({ page }) => {
     await initializeStorage(page, 210);
     await page.addInitScript(() => localStorage.setItem('new_window_to_post', 'true'));
-    await mockBrowseLoggerApis(page);
+    await mockBrowseLoggerApis(page.context());
     await page.route('**/api/logout', route => route.fulfill({ json: { code: 200, data: {} } }));
     await page.goto(`/thread/${threadId}/2`);
     await expect(page.getByText('№210', { exact: true })).toBeInViewport();

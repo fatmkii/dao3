@@ -29,38 +29,36 @@ class ThreadController extends Controller
     private function postsData($thread_id, $page, $searchContent = null)
     {
         $limit = 200; //每页200;
-        $offset = $page * 200 - 200;
         $posts_table = 'posts_' . intval($thread_id / 10000);
-
-        //原生SQL
-        // $sql_posts = 'select * from ' . $posts_table . ' where thread_id = :thread_id limit 200 offset :offset';
-        // $posts = DB::select($sql_posts, ['thread_id' => $thread_id, 'offset' => $offset]);
-
-        //原生SQL（子语句）
-        // $sql_posts = 'select * from ' . $posts_table .
-        //     ' join(select id from ' . $posts_table . ' where thread_id = :thread_id limit 200 offset :offset) as temp using(id)';
-        // $posts = DB::select($sql_posts, ['thread_id' => $thread_id, 'offset' => $offset]);
-
-        //用子查询join
-        if ($searchContent == null) {
-            $sql_child = DB::table($posts_table)
-                ->select('id')
-                ->where('thread_id', $thread_id)
-                ->offset($offset)->limit($limit);
-        } else {
-            $sql_child = DB::table($posts_table)
-                ->select('id')
-                ->where('thread_id', $thread_id)
-                ->where('content', 'like', '%' . $searchContent . '%')
-                ->where('is_deleted', 0)
-                ->offset($offset)->limit($limit);
+        $query = DB::table($posts_table)->where('thread_id', $thread_id);
+        if ($searchContent != null) {
+            $query->where('content', 'like', '%' . $searchContent . '%');
+        }
+        $latest = $page === 'latest';
+        if ($latest) {
+            $page = (int) ceil($query->count() / $limit);
+            if ($page === 0) {
+                ThreadReadAccess::deny(ResponseCode::THREAD_NOT_FOUND);
+            }
         }
 
+        $sql_child = (clone $query)->select('id');
+        if ($searchContent != null) {
+            $sql_child->where('is_deleted', 0);
+        }
+        if ($latest) {
+            $sql_child->orderBy('id');
+        }
+        $sql_child->offset(($page - 1) * $limit)->limit($limit);
         $posts = Post::suffix((intval($thread_id / 10000)))
             ->joinSub($sql_child, 'sql_child', function ($join) use ($posts_table) {
                 $join->on($posts_table . '.id', '=', 'sql_child.id');
             })
             ->get();
+        if ($latest) {
+            // 只排序这一页的回复，避免在回表查询上引入排序。
+            $posts = $posts->sortBy('id')->values();
+        }
 
         if ($page > 1) {
             $posts0 = Post::suffix((intval($thread_id / 10000)))->where('thread_id', $thread_id)->first(); //为第2页及之后增加0楼
@@ -71,22 +69,9 @@ class ThreadController extends Controller
 
         $posts->load('recording');
 
-        //查询最大页数
-        if ($searchContent == null) {
-            $sql_posts_num = 'select count(*) as count from ' . $posts_table . ' where thread_id = :thread_id';
-            $lastPage = ceil(DB::select($sql_posts_num, ['thread_id' => $thread_id])[0]->count / 200);
+        $lastPage = $latest ? $page : (int) ceil($query->count() / $limit);
 
-            //查询最大页数。这个可能效率更好些? 但是先不用
-            // $lastPage = ceil($CurrentThread->posts_num / 200);
-        } else {
-            $posts_num = DB::table($posts_table)
-                ->where('thread_id', $thread_id)
-                ->where('content', 'like', '%' . $searchContent . '%')
-                ->count();
-            $lastPage = ceil($posts_num / 200);
-        }
-
-        return array($posts, $lastPage);
+        return [$posts, $lastPage, (int) $page];
     }
 
 
@@ -356,10 +341,11 @@ class ThreadController extends Controller
      */
     public function show(Request $request, $Thread_id)
     {
+        $latest = $request->input('page') === 'latest';
         $request->validate([
             'binggan' => 'string|nullable',
-            'page' => 'integer|nullable',
-            'search_content' => 'string|max:100', //搜索内容
+            'page' => $latest ? 'in:latest' : 'integer|nullable',
+            'search_content' => $latest ? 'missing' : 'string|max:100',
             'mention' => 'boolean|nullable',
         ]);
 
@@ -387,19 +373,11 @@ class ThreadController extends Controller
 
         app(ThreadReadAccess::class)->assertReadable($CurrentThread, $user);
 
-        $currentPage = $request->has("page") ? $request->page : 1;
-
-        if ($request->has('search_content')) { //搜索内容
-            // $posts = $CurrentThread->posts()->where('content', 'like', '%' . $request->search_content . '%')->orderBy('id', 'asc')->paginate(200);
-            list($posts, $lastPage) = $this->postsData($Thread_id, $currentPage, $request->search_content); //更好的分页sql语句
+        if ($latest) {
+            [$posts, $lastPage, $currentPage] = DB::transaction(fn () => $this->postsData($Thread_id, 'latest'));
         } else {
-            // $posts = $CurrentThread->posts()->orderBy('id', 'asc')->paginate(200);
-            list($posts, $lastPage) = $this->postsData($Thread_id, $currentPage); //更好的分页sql语句
+            [$posts, $lastPage, $currentPage] = $this->postsData($Thread_id, $request->input('page', 1), $request->search_content);
         }
-
-        // if ($posts->currentPage() > 1) {
-        //     $posts->appendPost0($CurrentThread->posts()->first()); //为第2页及之后增加0楼
-        // }
 
         $readerBinggan = $user->binggan;
         $readerId = $user->id;
@@ -475,7 +453,7 @@ class ThreadController extends Controller
                 'forum_data' => $CurrentForum,
                 'thread_data' => $CurrentThread,
                 'posts_data' => array(
-                    "currentPage" => intval($currentPage),
+                    "currentPage" => $currentPage,
                     "data" => $posts,
                     "lastPage" => $lastPage,
                 ),

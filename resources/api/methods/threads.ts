@@ -130,7 +130,7 @@ interface postsListData {
 interface getPostsListParams {
     threadId: number,
     binggan: string,
-    page: number,
+    page: number | 'latest',
     searchContent?: string,
     noMentionMode?: boolean,
 }

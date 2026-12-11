@@ -23,8 +23,8 @@ const routes = [
         name: 'thread',
         props: (route) => ({
             threadId: parseInt(route.params.threadId),
-            page: route.params.page ? parseInt(route.params.page) : 1,
-            search: route.query.search,
+            page: route.params.page === 'latest' ? 'latest' : parseInt(route.params.page || '1'),
+            search: route.params.page === 'latest' ? undefined : route.query.search,
         }),
         component: () => import('@/vue/Thread/ThreadPage.vue')
     },

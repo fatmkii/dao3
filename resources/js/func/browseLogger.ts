@@ -3,7 +3,6 @@ import { computed, readonly, shallowRef } from 'vue'
 
 export interface BrowseMetadata {
     title: string
-    lastPage: number
 }
 
 interface BrowseLogEntry {
@@ -60,10 +59,9 @@ function readLog(now: number): BrowseLog {
 
             const { visit } = entry
             entries[id] = { floor: entry.floor, expireTime: entry.expireTime }
-            if (typeof visit?.title === 'string' && Number.isSafeInteger(visit.lastPage) &&
-                visit.lastPage >= 1 && Number.isSafeInteger(visit.visitedAt) &&
+            if (typeof visit?.title === 'string' && Number.isSafeInteger(visit.visitedAt) &&
                 visit.visitedAt >= 0 && visit.visitedAt <= 8.64e15) {
-                entries[id].visit = visit
+                entries[id].visit = { title: visit.title, visitedAt: visit.visitedAt }
             }
         }
         return entries
