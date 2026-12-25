@@ -169,6 +169,16 @@ class Post extends ModelWithSuffix
         }
     }
 
+    public function attributesToArray(): array
+    {
+        $data = parent::attributesToArray();
+        if (isset($data['content']) && request()->header('X-Post-Content') !== 'source') {
+            $data['content'] = e($data['content']);
+        }
+
+        return $data;
+    }
+
     public function getContentAttribute($content)
     {
         switch ($this->is_deleted) {

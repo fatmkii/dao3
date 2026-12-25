@@ -7,7 +7,8 @@
                     {{ titleInput || '标题预览' }} [0]
                 </span>
             </n-card>
-            <PostItem :post-data="postDataForPreview" :forum-id="0" :preview-mode="true" />
+            <PostItem :post-data="postDataForPreview" :forum-id="0" :preview-mode="true" :no-image-mode="noImageMode"
+                :first-post-preview="mode !== 'post'" />
         </template>
         <!-- 昵称输入及功能 -->
         <n-flex size="small" :wrap="false" :align="'center'"
@@ -288,6 +289,7 @@ const nicknameInputStyle = computed(() => {
 })
 
 //“功能”选项下拉框
+const noImageMode = useStorage<boolean>('no_image_mode', false, getScopedLocalStorage())
 const showPreview = ref<boolean>(false) //实时预览
 const emojiAutoHide = useStorage<boolean>('emoji_auto_hide', false, getScopedLocalStorage()) //表情包自动收起
 function renderFuncOptions() {

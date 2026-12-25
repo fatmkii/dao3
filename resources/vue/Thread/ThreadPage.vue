@@ -49,7 +49,7 @@
                     :anti-jingfen="threadData?.anti_jingfen" :forum-id="forumData.id"
                     :no-custom-emoji-mode="noCustomEmojiMode" :no-emoji-mode="noEmojiMode" :no-head-mode="noHeadMode"
                     :no-image-mode="noImageMode" :no-video-mode="noVideoMode" :use-url-mode="useUrlMode"
-                    :random-head-group-index="threadData.random_heads_group" :super-admin-mode="superAdminMode"
+                    :random-head-group-index="threadData.random_heads_group" :super-admin-mode="superAdminMode" :admin-mode="adminMode"
                     :no-mention-mode="noMentionMode" @show-reward-modal="RewardModalCom?.show"
                     @show-accuse-modal="AccuseCreateModalCom?.show" :no-hongbao-pic-mode="noHongbaoPicMode"
                     @quote-click="postInputCom?.quoteHandle" @refresh-posts-list="handleFetchPostsList(false)"

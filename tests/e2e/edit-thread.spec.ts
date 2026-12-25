@@ -43,7 +43,7 @@ async function mockPage(page: Page, owner = true) {
         } else if (path.endsWith('/first-post/history')) {
             const currentPage = Number(new URL(route.request().url()).searchParams.get('page') ?? 1);
             data = { ...context, pagination: { currentPage, lastPage: 2, total: 21 }, versions: currentPage === 1 ? [
-                { version: 0, content: '原始正文\n<b>原始排版</b>', version_at: '2026-10-01 10:00:00', is_current: false },
+                { version: 0, content: '<style>body{color:red}</style>原始正文\n<b>原始排版</b>', version_at: '2026-10-01 10:00:00', is_current: false },
                 { version: 1, content: '修改后的正文', version_at: '2026-10-02 10:00:00', is_current: false },
             ] : [{ version: 20, content: '最新正文', version_at: '2026-10-03 10:00:00', is_current: true }] };
         } else if (path === '/api/threads/10001') {
@@ -233,6 +233,7 @@ test('history renders read-only versions with unique anchors, timestamps and pag
     await expect(page.getByText('当前版本', { exact: true })).toHaveCount(0);
     await expect(page.locator('#revision-0 .post-created-at')).toHaveText('2026-10-01 10:00:00');
     await expect(page.locator('#revision-1 .post-created-at')).toHaveText('2026-10-02 10:00:00');
+    await expect(page.locator('#revision-0 style')).toHaveCount(0);
     await expect(page.locator('#revision-0 b')).toHaveText('原始排版');
     await expect(page.locator('[id="f_0"]')).toHaveCount(0);
     await expect(page.locator('.post-item .n-icon')).toHaveCount(0);
@@ -253,3 +254,55 @@ test('history renders read-only versions with unique anchors, timestamps and pag
     await expect(page).toHaveURL(/\/thread\/10001$/);
     expect(errors).toEqual([]);
 });
+
+test('only floor zero decorates the page and only HTTPS backgrounds load', async ({ page }) => {
+    await mockPage(page);
+    const requests: string[] = [];
+    await page.route('https://decor.test/**', route => {
+        requests.push(new URL(route.request().url()).pathname);
+        return route.fulfill({ status: 204 });
+    });
+    const post = { ...firstPost, thread_id: 10001, created_at: thread.created_at, battle_id: null,
+        hongbao_id: null, hongbao_data: null, is_your_post: true };
+    const markup = '<img src="https://decor.test/image" onerror=""><b>文字</b><details><summary>折叠</summary>正文</details>';
+    await page.route('**/api/threads/10001?**', route => route.fulfill({ json: { code: 200, data: {
+        ...context, posts_data: { currentPage: 1, lastPage: 1, data: [
+            { ...post, id: 101, floor: 0, content: '<style>@import "https://decor.test/import"; #f_1 {color:rgb(1,2,3);background:linear-gradient(red,blue),url(https://decor.test/bg);cursor:url(https://decor.test/cursor),auto}</style>' + markup },
+            { ...post, id: 102, floor: 1, content: '<style>body{background:url(https://decor.test/reply)}</style><span style="color:red">回复</span>' + markup },
+        ] }, your_post_floors: [],
+    } } }));
+    const request = page.waitForRequest('**/api/threads/10001?**');
+    await page.goto('/thread/10001');
+    expect((await request).headers()['x-post-content']).toBe('source');
+    await expect(page.locator('#f_1')).toHaveCSS('color', 'rgb(1, 2, 3)');
+    await expect(page.locator('.post-span b')).toHaveCount(2);
+    await expect(page.locator('.post-span [onerror], #f_1 .post-span style, #f_1 .post-span [style]')).toHaveCount(0);
+    await expect.poll(() => requests).toContain('/bg');
+    expect(requests).toContain('/image');
+    expect(requests.filter(path => !['/image', '/bg'].includes(path))).toEqual([]);
+
+    await page.evaluate(() => localStorage.setItem('no_image_mode', 'true'));
+    requests.length = 0;
+    await page.reload();
+    await expect(page.locator('#f_1')).toHaveCSS('color', 'rgb(1, 2, 3)');
+    await expect(page.locator('.post-span .img-svg')).toHaveCount(2);
+    expect(requests).toEqual([]);
+    await page.locator('#f_1 .img-svg').click();
+    await expect.poll(() => requests).toEqual(['/image']);
+});
+
+for (const [path, first] of [['/thread/10001', false], ['/edit-thread/10001', true]] as const) {
+    test(`preview follows the editor mode at ${path}`, async ({ page }) => {
+        await mockPage(page);
+        await page.goto(path);
+        const input = page.getByPlaceholder('正文内容');
+        await input.fill('<style>body{--preview-color:green}</style><b>预览正文</b>');
+        await page.getByRole('button', { name: '功能', exact: true }).hover();
+        await page.getByText('实时预览', { exact: true }).click();
+        await expect(page.locator('.post-span b')).toHaveText('预览正文');
+        const color = () => page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--preview-color').trim());
+        await expect.poll(color).toBe(first ? 'green' : '');
+        await input.fill('普通内容');
+        await expect.poll(color).toBe('');
+    });
+}

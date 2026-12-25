@@ -109,7 +109,7 @@ import { deletePostDeleter, recoverPostPutter } from '@/api/methods/posts'
 import { myEmojisAddPoster, type myEmojisAddParams } from '@/api/methods/user'
 import PostFrame from '@/vue/Components/Post/PostFrame.vue'
 import PostContent from '@/vue/Components/Post/PostContent.vue'
-import { formatPostContent, linkPostUrls } from '@/vue/Components/Post/formatPostContent'
+import { formatPostContent } from '@/vue/Components/Post/formatPostContent'
 import { renderIcon } from '@/js/func/renderIcon'
 import showDialog from '@/js/func/showDialog'
 import { useCommonStore } from '@/stores/common'
@@ -153,6 +153,7 @@ interface Props {
     noMentionMode?: boolean,
     useUrlMode?: boolean,
     previewMode?: boolean,
+    firstPostPreview?: boolean,
     superAdminMode?: boolean,
     adminMode?: boolean,
     noHongbaoPicMode?: boolean,
@@ -314,10 +315,8 @@ watch([() => props.postData.id, () => props.postData.is_deleted, isAdminDeletedP
     deletedPostExpanded.value = false
 })
 const postContent = computed(() => {//数据处理
-    let postContent: string
-    postContent = formatPostContent(props.postData.content, {
-        ...props, useUrlMode: false, disableStyles: props.superAdminMode || props.adminMode,
-    })
+    const postContent = props.postData.content
+    const firstPost = props.previewMode ? props.firstPostPreview : props.postData.floor === 0
 
     //第三种屏蔽类型：不变更postData，仅进行折叠
     if (userStore.userData?.binggan.use_pingbici) {
@@ -360,8 +359,8 @@ const postContent = computed(() => {//数据处理
     }
 
     //处理折叠音视频模式
-    if (props.noVideoMode) {
-        const reg = new RegExp(/<video|<audio|<embed|<iframe/, "g");
+    if (firstPost && props.noVideoMode) {
+        const reg = /<(video|audio)\b/i
         if (reg.test(postContent)) {
             postIsFolded.value = true
             postFoldedMessage.value = '音视频折叠（点击展开）'
@@ -369,21 +368,15 @@ const postContent = computed(() => {//数据处理
 
     }
 
-    //根据yourPostsList标注自己被引用的回复
-    if (props.yourPostsList.length > 0 && !props.noMentionMode) {
-        postContent = postContent.replace(/@№[0-9]+/g, (match) => {
-            const floorNum = Number(match.slice(2))
-            if (props.yourPostsList.includes(floorNum)) {
-                return `<span class="highlight">${match}</span>`
-            } else {
-                return match
-            }
-        })
-    }
-
-    if (props.useUrlMode) postContent = linkPostUrls(postContent)
-
-    return postContent
+    return formatPostContent(postContent, {
+        firstPost,
+        noImageMode: props.noImageMode,
+        noEmojiMode: props.noEmojiMode,
+        noCustomEmojiMode: props.noCustomEmojiMode,
+        useUrlMode: props.useUrlMode,
+        disableStyles: props.superAdminMode || props.adminMode,
+        mentions: props.noMentionMode ? [] : props.yourPostsList,
+    })
 })
 
 //点击引用的处理
@@ -423,11 +416,12 @@ function quoteClick() {
             postLines.length
         );
     }
+    const escapeText = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     const quoteContent =
         "<span class='quote-content'>" +
-        postLines.join("\n") +
+        postLines.map(escapeText).join("\n") +
         "\n" +
-        '@' + postFooterText.value +
+        '@' + escapeText(postFooterText.value) +
         "</span>" +
         "\n";
 

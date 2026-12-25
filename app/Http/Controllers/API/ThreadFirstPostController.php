@@ -27,6 +27,10 @@ class ThreadFirstPostController extends Controller
             ThreadReadAccess::deny(ResponseCode::POST_UNAUTHORIZED, '只有楼主可以修改未删除的首楼');
         }
 
+        if ($request->header('X-Post-Content') !== 'source' && e($post->content) !== $post->content) {
+            return response()->json(['code' => ResponseCode::PARAM_FAILED, 'message' => '请刷新页面后再编辑首楼'], 409);
+        }
+
         return $this->success($this->contextData($thread, $post, $request));
     }
 
@@ -114,6 +118,11 @@ class ThreadFirstPostController extends Controller
         }
         $data = $this->contextData($thread, $post, $request);
         unset($data['first_post']['content']);
+        if ($request->header('X-Post-Content') !== 'source') {
+            foreach ($versions as $index => $version) {
+                $versions[$index]['content'] = e($version['content']);
+            }
+        }
         $data['versions'] = $versions;
         $data['pagination'] = ['currentPage' => $page, 'lastPage' => $lastPage, 'total' => $total];
 

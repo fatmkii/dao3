@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useStorage } from '@vueuse/core'
+import { getScopedLocalStorage } from '@/js/androidAuth'
 import { computed } from 'vue'
 import { useCommonStore } from '@/stores/common'
 import type { FirstPostContext, FirstPostRevision } from '@/api/methods/editThread'
@@ -8,7 +10,10 @@ import { formatPostContent } from '@/vue/Components/Post/formatPostContent'
 
 const props = defineProps<{ revision: FirstPostRevision; context: FirstPostContext }>()
 const commonStore = useCommonStore()
-const html = computed(() => formatPostContent(props.revision.content))
+const noImageMode = useStorage<boolean>('no_image_mode', false, getScopedLocalStorage())
+const html = computed(() => formatPostContent(props.revision.content, {
+    firstPost: true, disableStyles: true, noImageMode: noImageMode.value,
+}))
 const bodyStyle = computed(() => ({
     marginTop: commonStore.userCustom.postInnerMargin + 'px',
     lineHeight: commonStore.userCustom.lineHeightPost + 'px',

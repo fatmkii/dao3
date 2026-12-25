@@ -74,9 +74,9 @@ for (const viewer of ['管理员', '发帖者']) {
             await expand.click();
             await expect(collapse).toHaveAttribute('aria-expanded', 'true');
             await expect(body).toBeVisible();
-            await expect.poll(styleProbe).toBe('active');
+            await expect.poll(styleProbe).toBe('');
             await page.getByText('用户折叠', { exact: true }).click();
-            await expect(page.getByText('用户隐藏内容', { exact: true })).toBeVisible();
+            await expect(page.locator('.post-span details[open]')).toContainText('用户隐藏内容');
             await collapse.click();
             await expect(expand).toHaveAttribute('aria-expanded', 'false');
             await expect(body).toHaveCount(0);

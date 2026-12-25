@@ -53,6 +53,19 @@ class ThreadFirstPostTest extends TestCase
         Sanctum::actingAs($this->author, ['normal']);
     }
 
+    public function test_only_source_readers_receive_markup(): void
+    {
+        $this->post->content = '<b>正文</b>';
+        $this->post->saveQuietly();
+        $this->getJson('/api/threads/10001')->assertJsonPath('data.posts_data.data.0.content', e($this->post->content));
+        $this->getJson($this->url('/history'))->assertJsonPath('data.versions.0.content', e($this->post->content));
+        $this->getJson($this->url('/edit'))->assertStatus(409);
+        $this->withHeader('X-Post-Content', 'source');
+        $this->getJson('/api/threads/10001')->assertJsonPath('data.posts_data.data.0.content', $this->post->content);
+        $this->getJson($this->url('/history'))->assertJsonPath('data.versions.0.content', $this->post->content);
+        $this->getJson($this->url('/edit'))->assertJsonPath('data.first_post.content', $this->post->content);
+    }
+
     private function url(string $suffix = ''): string
     {
         return '/api/threads/'.$this->thread->id.'/first-post'.$suffix;

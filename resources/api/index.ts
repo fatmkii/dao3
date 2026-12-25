@@ -37,6 +37,9 @@ export const commonAlova = createAlova({
     requestAdapter: GlobalFetch(),
     beforeRequest: (method) => {
         method.config.headers.Accept = 'application/json';
+        if (method.type === 'GET' && /^\/?api\/(threads|posts)\//.test(method.url)) {
+            method.config.headers['X-Post-Content'] = 'source'
+        }
         const token = getAccessToken()
         if (token) {
             method.config.headers.Authorization = 'Bearer ' + token
