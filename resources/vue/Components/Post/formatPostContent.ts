@@ -1,4 +1,6 @@
 export interface PostDisplayOptions {
+    mentions?: number[]
+    preview?: boolean
     noImageMode?: boolean
     noEmojiMode?: boolean
     noCustomEmojiMode?: boolean

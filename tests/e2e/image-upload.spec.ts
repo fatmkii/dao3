@@ -263,7 +263,7 @@ test.describe('Android image upload', () => {
             });
             await page.locator('input[type="file"][accept="image/*"]').setInputFiles(imageFile());
 
-            await expect(content).toHaveValue(`before <img src='${host.url}' />after`);
+            await expect(content).toHaveValue(`before [img]${host.url}[/img]after`);
             expect(uploadBody).toContain('name="file"');
             expect(uploadBody).toContain('photo.png');
             await expect(content).toBeFocused();
@@ -292,7 +292,7 @@ test.describe('Android image upload', () => {
         await content.fill('419:');
         await page.locator('input[type="file"][accept="image/*"]').setInputFiles(imageFile());
 
-        await expect(content).toHaveValue("419:<img src='https://self.test/419.png' />");
+        await expect(content).toHaveValue("419:[img]https://self.test/419.png[/img]");
         expect(backendBody).toContain('name="binggan"');
         expect(backendBody).toContain('android_binggan');
         expect(backendBody).toContain('name="forum_id"');
@@ -369,7 +369,7 @@ for (const platform of ['web', 'Android'] as const) {
             });
             await page.locator('input[type="file"][accept="image/*"]').setInputFiles(imageFile());
 
-            await expect(content).toHaveValue(`before <img src='${imageUrl}' />after`);
+            await expect(content).toHaveValue(`before [img]${imageUrl}[/img]after`);
             await expect(content).toBeFocused();
             expect(uploadHeaders['content-type']).toContain('multipart/form-data; boundary=');
             expect(uploadHeaders.authorization).toBeUndefined();
@@ -411,7 +411,7 @@ for (const platform of ['web', 'Android'] as const) {
                 await expect(uploadButton).toBeEnabled();
                 await fileInput.setInputFiles(imageFile());
 
-                await expect(content).toHaveValue(`unchanged<img src='${imageUrl}' />`);
+                await expect(content).toHaveValue(`unchanged[img]${imageUrl}[/img]`);
                 expect(attempts).toBe(2);
                 await expect(uploadButton).toBeEnabled();
             });
@@ -442,7 +442,7 @@ for (const platform of ['web', 'Android'] as const) {
             expect(requests).toBe(0);
 
             await selectSizedImage(50 * 1024 * 1024);
-            await expect(page.locator('#content-input')).toHaveValue(`<img src='${imageUrl}' />`);
+            await expect(page.locator('#content-input')).toHaveValue(`[img]${imageUrl}[/img]`);
             expect(requests).toBe(1);
         });
 
@@ -465,7 +465,7 @@ for (const platform of ['web', 'Android'] as const) {
             await expect(page.locator('#content-input')).toBeVisible();
             await page.locator('input[type="file"][accept="image/*"]').setInputFiles(imageFile());
 
-            await expect(page.locator('#content-input')).toHaveValue("<img src='https://self.test/419.png' />");
+            await expect(page.locator('#content-input')).toHaveValue("[img]https://self.test/419.png[/img]");
             expect(backendBody).toContain(platform === 'Android' ? 'android_binggan' : 'web_binggan');
             expect(freeHostRequests).toEqual([]);
             await expect(page.locator('#image-upload-js')).toHaveCount(0);
@@ -487,7 +487,7 @@ test.describe('web image upload', () => {
             await page.goto('/thread/123/1', { waitUntil: 'domcontentloaded' });
             await page.locator('input[type="file"][accept="image/*"]').setInputFiles(imageFile());
 
-            await expect(page.locator('#content-input')).toHaveValue("<img src='https://cdn.test/legacy.png' />");
+            await expect(page.locator('#content-input')).toHaveValue("[img]https://cdn.test/legacy.png[/img]");
         });
     }
 });

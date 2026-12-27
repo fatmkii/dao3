@@ -1,0 +1,180 @@
+import { expect, test, type Page } from '@playwright/test';
+import { mockPage, context } from './fixtures/thread';
+
+test.beforeEach(async ({ page }) => { await mockPage(page); });
+
+type Row = { content: string, content_version: number, battle_id?: number };
+
+async function openThread(page: Page, rows: Row[]) {
+    await page.route('https://imgbb.com/upload.js', route => route.fulfill({ contentType: 'text/javascript', body: '' }));
+    const data = rows.map((row, floor) => ({
+        ...context.first_post, floor, id: 101 + floor, thread_id: 10001, created_at: context.thread_data.created_at,
+        battle_id: null, hongbao_id: null, hongbao_data: null, is_your_post: floor === 0, ...row,
+    }));
+    await page.route('**/api/threads/10001?**', route => route.fulfill({ json: { code: 200, data: {
+        ...context, posts_data: { currentPage: 1, lastPage: 1, data }, your_post_floors: [0],
+    } } }));
+    const response = await page.goto('/thread/10001', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#f_0 .post-span')).toBeVisible();
+    return response!;
+}
+
+test('HTML compatibility, CSP, plain text and BBCode are distinct even for the author', async ({ page }) => {
+    const markup = '<b>原文</b><img src="/favicon.ico" onload="document.title=\'unexpected\'">';
+    const response = await openThread(page, [
+        { content_version: 0, content: markup + '<a href="javascript:void(0)">链接</a><form></form><svg></svg><iframe></iframe>' },
+        { content_version: 0, content: markup },
+        { content_version: 1, content: markup + '[b]文字[/b]' },
+        { content_version: 2, content: markup + '[b]文字[/b]' },
+        { content_version: 9, content: markup },
+    ]);
+    const policy = response.headers()['content-security-policy'];
+    expect(policy).toContain("script-src-attr 'none'");
+    expect(policy).not.toMatch(/unsafe-(inline|eval)/);
+    await expect(page.locator('#f_0 .post-span b')).toHaveText('原文');
+    await expect(page.locator('#f_0 .post-span :is([onload],a[href],svg,iframe,form)')).toHaveCount(0);
+    await expect(page.locator('#f_1 .post-span img[onload]')).toHaveCount(1);
+    await page.locator('#f_1 .post-span img').dispatchEvent('load');
+    await expect(page).not.toHaveTitle('unexpected');
+    await expect(page.locator('#f_2 .post-span')).toHaveText(markup + '[b]文字[/b]');
+    await expect(page.locator('#f_3 .post-span b')).toHaveText('文字');
+    await expect(page.locator('#f_3 .post-span')).toContainText(markup);
+    await expect(page.locator('#f_4 .post-span')).toHaveText(markup);
+    await expect(page.locator('#f_2 .post-span img,#f_3 .post-span img,#f_4 .post-span img')).toHaveCount(0);
+});
+
+test('limited thread decorations, no-image mode and KeepAlive cleanup', async ({ page }) => {
+    const requests: string[] = [];
+    await page.route('https://decor.test/**', route => {
+        requests.push(new URL(route.request().url()).pathname);
+        return route.fulfill({ status: 204 });
+    });
+    const content = '<style>@import "https://decor.test/import";' +
+        'body{background-image:url(https://decor.test/bg);position:fixed}' +
+        '.post-item{border-radius:17px} #f_1{background-color:#123456}' +
+        '.n-button{background-color:#654321;display:none}' +
+        '.pretty{color:#112233} .top-bar{display:none}' +
+        'body[class]{background:url(https://decor.test/attribute)}' +
+        '.post-item{background-image:image-set("https://decor.test/set" 1x)}</style>' +
+        '<b class="pretty" style="position:fixed;cursor:url(https://decor.test/cursor),auto">装饰</b>' +
+        '<img src="https://decor.test/first">';
+    await openThread(page, [
+        { content_version: 0, content },
+        { content_version: 2, content: '[img]https://decor.test/photo[/img]' },
+    ]);
+    await expect(page.locator('#f_0 .post-span b')).toHaveCSS('color', 'rgb(17, 34, 51)');
+    await expect(page.locator('#f_0 .post-span b')).not.toHaveCSS('position', 'fixed');
+    await expect(page.locator('#f_1')).toHaveCSS('border-radius', '17px');
+    await expect(page.locator('#f_1')).toHaveCSS('background-color', 'rgb(18, 52, 86)');
+    await expect(page.getByRole('button', { name: '刷新', exact: true })).toHaveCSS('background-color', 'rgb(101, 67, 33)');
+    await expect.poll(() => [...requests].sort()).toEqual(['/bg', '/first', '/photo']);
+    await page.getByRole('link', { name: '历史', exact: true }).click();
+    await expect(page.locator('#revision-0')).toBeVisible();
+    await expect(page.locator('body')).toHaveCSS('background-image', 'none');
+    await page.evaluate(() => localStorage.setItem('no_image_mode', 'true'));
+    requests.length = 0;
+    await page.goto('/thread/10001');
+    await expect(page.locator('#f_0 .img-svg')).toBeVisible();
+    await expect(page.locator('#f_1 .img-svg')).toBeVisible();
+    await expect(page.locator('body')).toHaveCSS('background-image', 'none');
+    expect(requests).toEqual([]);
+    await page.locator('#f_1 .img-svg').click();
+    await expect.poll(() => requests).toEqual(['/photo']);
+});
+
+test('BBCode formatting, plain code, malformed tags, URLs and literal quotes', async ({ page }) => {
+    const content = '[b][i]嵌套[/i][/b][u]划线[/u][s]删除[/s]\n' +
+        '[align=center][color=#123456][size=20]颜色[/size][/color][/align]' +
+        '[spoiler=展开内容]隐藏[/spoiler][quote]引用 @№0[/quote]' +
+        '[url=https://example.org]链接[/url][code][b]代码[/b][/code]' +
+        '[img]https://decor.test/photo[/img][emoji]/favicon.ico[/emoji][customemoji]/favicon.ico[/customemoji]' +
+        '[url=javascript:void(0)]无效[/url][img]data:,text[/img][size=999]大字[/size]' +
+        '[b id=foreign]参数[/b][unknown]文字[/unknown]';
+    const deep = '[b]'.repeat(50) + '过深' + '[/b]'.repeat(50);
+    await page.route('https://decor.test/**', route => route.fulfill({ status: 204 }));
+    await openThread(page, [
+        { content_version: 0, content: '楼主' },
+        { content_version: 2, content },
+        { content_version: 2, content: deep },
+        { content_version: 1, content: '引用[/quote][img]https://decor.test/other[/img]' },
+    ]);
+    const post = page.locator('#f_1 .post-span');
+    await expect(post.locator('b i')).toHaveText('嵌套');
+    await expect(post.locator('u')).toHaveText('划线');
+    await expect(post.locator('s')).toHaveText('删除');
+    await expect(post.getByText('颜色', { exact: true })).toHaveCSS('font-size', '20px');
+    await expect(post.getByText('颜色', { exact: true })).toHaveCSS('color', 'rgb(18, 52, 86)');
+    await expect(post.getByText('颜色', { exact: true })).toHaveCSS('text-align', 'center');
+    await expect(post.locator('summary')).toHaveText('展开内容');
+    await expect(post.locator('.quote-content .highlight')).toHaveText('@№0');
+    await expect(post.locator('a')).toHaveAttribute('href', 'https://example.org/');
+    await expect(post.locator('code')).toHaveText('[b]代码[/b]');
+    await expect(post.locator('img')).toHaveCount(3);
+    await expect(post.locator('.emoji-img,.custom-emoji-img')).toHaveCount(2);
+    await expect(post.locator('#foreign')).toHaveCount(0);
+    await expect(post).toContainText('[size=999]大字[/size]');
+    await expect(post).toContainText('[unknown]文字[/unknown]');
+    await expect(page.locator('#f_2 .post-span')).toHaveText(deep);
+    await page.getByText('№3', { exact: true }).click();
+    await expect(page.locator('#content-input')).toHaveValue(/^\[quote\]引用\\\[\/quote\\\]\\\[img\\\]/);
+});
+
+test('reply preview matches submitted source and declares version 2', async ({ page }) => {
+    await openThread(page, [{ content_version: 0, content: '楼主' }]);
+    await page.getByRole('button', { name: '快捷代码' }).click();
+    await page.getByRole('button', { name: '插入', exact: true }).click();
+    await expect(page.locator('#content-input')).toHaveValue('[spoiler=显示内容]隐藏内容[/spoiler]');
+    const source = '[b]新版预览[/b]<b>HTML</b>';
+    await page.getByPlaceholder('正文内容').fill(source);
+    await page.getByRole('button', { name: '功能', exact: true }).hover();
+    await page.getByText('实时预览', { exact: true }).click();
+    await expect(page.locator('.post-span b')).toHaveText('新版预览');
+    await expect(page.locator('#image-upload-js')).toHaveAttribute('data-auto-insert', 'bbcode-embed-medium');
+    const request = page.waitForRequest('**/api/posts/create');
+    await page.getByRole('button', { name: '提交', exact: true }).click();
+    expect((await request).postDataJSON()).toMatchObject({ content: source, content_version: 2 });
+});
+
+test('first post preview allows local styling without affecting the editor or page', async ({ page }) => {
+    await openThread(page, [{ content_version: 0, content: '楼主' }]);
+    await page.getByRole('link', { name: '修改', exact: true }).click();
+    await expect(page.getByPlaceholder('正文内容')).toHaveValue('原始正文');
+    await expect(page.locator('#image-upload-js')).toHaveCount(1);
+    await expect(page.locator('#image-upload-js')).toHaveAttribute('data-auto-insert', 'html-embed-medium');
+    const input = page.getByPlaceholder('正文内容');
+    await input.fill('');
+    await page.getByRole('button', { name: '快捷代码' }).click();
+    await page.getByRole('button', { name: '插入', exact: true }).click();
+    await expect(input).toHaveValue('<details><summary>显示内容</summary>隐藏内容</details>');
+    await input.fill('<style>body{background-color:#123456}textarea{display:none}.n-button{color:#123456}</style>' +
+        '<b style="color:#abcdef" onclick="">首楼</b><video src="https://media.test/movie"></video>');
+    await page.getByRole('button', { name: '功能', exact: true }).hover();
+    await page.getByText('实时预览', { exact: true }).click();
+    await expect(page.locator('.first-post-preview')).toHaveCSS('background-color', 'rgb(18, 52, 86)');
+    await expect(page.locator('body')).not.toHaveCSS('background-color', 'rgb(18, 52, 86)');
+    await expect(page.getByRole('button', { name: '提交', exact: true })).not.toHaveCSS('color', 'rgb(18, 52, 86)');
+    await expect(page.locator('.post-span b')).toHaveCSS('color', 'rgb(171, 205, 239)');
+    await expect(page.locator('.post-span [onclick]')).toHaveCount(0);
+    await expect(page.locator('.post-span video[controls]')).toHaveAttribute('preload', 'none');
+    await input.fill('普通正文');
+    await expect(page.locator('.first-post-preview')).not.toHaveCSS('background-color', 'rgb(18, 52, 86)');
+    await page.getByRole('button', { name: '返回主题', exact: true }).click();
+    await expect(page.locator('#image-upload-js')).toHaveAttribute('data-auto-insert', 'bbcode-embed-medium');
+});
+
+test('battle messages render literal custom text and keep amount highlighting', async ({ page }) => {
+    await page.route('**/api/battles/42?**', route => route.fulfill({ json: { code: 200, data: {
+        battle: { id: 42, chara_group: 0, progress: 2 },
+        battle_messages: [
+            { message_type: 1, message: '<b>玩家</b> 10,000', chara_url: '/favicon.ico' },
+            { message_type: 2, message: '<img src=x>台词', chara_url: '/favicon.ico' },
+        ],
+    } } }));
+    await openThread(page, [
+        { content_version: 0, content: '首楼' },
+        { content_version: 2, content: '大乱斗', battle_id: 42 },
+    ]);
+    await expect(page.locator('.battle-card .big-number-2')).toHaveText('10,000');
+    await expect(page.locator('.battle-card')).toContainText('<img src=x>台词');
+    await expect(page.locator('.battle-card b,.battle-card img[src=x]')).toHaveCount(0);
+});

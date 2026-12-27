@@ -9,13 +9,13 @@
                     <f-input-group-label style="width: 5.2rem;">代码内容</f-input-group-label>
                     <n-select v-model:value="codeTypeSelected" :options="codeTypeOptions" />
                 </n-input-group>
-                <n-input-group v-show="codeTypeMap[codeTypeSelected].inputEnable_1">
+                <n-input-group>
                     <f-input-group-label style="width: 5.2rem;">
                         {{ codeTypeMap[codeTypeSelected].prepend_1 }}
                     </f-input-group-label>
                     <f-input v-model:value="textInput1" @keyup.enter="insertHandle" />
                 </n-input-group>
-                <n-input-group v-show="codeTypeMap[codeTypeSelected].inputEnable_2">
+                <n-input-group v-show="codeTypeMap[codeTypeSelected].prepend_2">
                     <f-input-group-label style="width: 5.2rem;">
                         {{ codeTypeMap[codeTypeSelected].prepend_2 }}
                     </f-input-group-label>
@@ -47,51 +47,54 @@ const codeTypeSelected = ref<number>(0)
 const textInput1 = ref<string>()
 const textInput2 = ref<string>()
 
-//选项
-const codeTypeOptions = [
-    { value: 0, label: "折叠内容" },
-    { value: 1, label: "超链接" },
-    { value: 2, label: "图片" },
-    { value: 3, label: "删除线" },
+const props = defineProps<{ bbcode: boolean }>()
+const extra = [
+    { label: '加粗', tag: 'b' },
+    { label: '斜体', tag: 'i' },
+    { label: '下划线', tag: 'u' },
+    { label: '颜色', tag: 'color', param: '#ff6699' },
+    { label: '字号', tag: 'size', param: '20' },
+    { label: '对齐', tag: 'align', param: 'center' },
+    { label: '引用', tag: 'quote' },
+    { label: '代码', tag: 'code' },
 ]
-const codeTypeMap = computed(() => [
-    {
-        prepend_1: "显示内容",
-        prepend_2: "隐藏内容",
-        inputEnable_1: true,
-        inputEnable_2: true,
-        inputDefault_1: "显示内容",
-        inputDefault_2: "隐藏内容",
-        insertText: `<details><summary>${textInput1.value}</summary>${textInput2.value}</details>`,
-    },
-    {
-        prepend_1: "显示文字",
-        prepend_2: "链接网址",
-        inputEnable_1: true,
-        inputEnable_2: true,
-        inputDefault_1: "点我跳转",
-        inputDefault_2: "",
-        insertText: `<a href="${textInput2.value}">${textInput1.value}</a>`,
-    },
-    {
-        prepend_1: "图片链接",
-        prepend_2: "",
-        inputEnable_1: true,
-        inputEnable_2: false,
-        inputDefault_1: "",
-        inputDefault_2: "",
-        insertText: `<img src="${textInput1.value}">`,
-    },
-    {
-        prepend_1: "删除文字",
-        prepend_2: "",
-        inputEnable_1: true,
-        inputEnable_2: false,
-        inputDefault_1: "",
-        inputDefault_2: "",
-        insertText: `<del>${textInput1.value}</del>`,
-    },
-])
+const codeTypeMap = computed(() => {
+    const a = textInput1.value ?? ''
+    const b = textInput2.value ?? ''
+    const options = [
+        {
+            label: '折叠内容', prepend_1: '显示内容', prepend_2: '隐藏内容',
+            inputDefault_1: '显示内容', inputDefault_2: '隐藏内容',
+            insertText: props.bbcode ? `[spoiler=${a}]${b}[/spoiler]` : `<details><summary>${a}</summary>${b}</details>`,
+        },
+        {
+            label: '超链接', prepend_1: '显示文字', prepend_2: '链接网址',
+            inputDefault_1: '点我跳转', inputDefault_2: '',
+            insertText: props.bbcode ? `[url=${b}]${a}[/url]` : `<a href="${b}">${a}</a>`,
+        },
+        {
+            label: '图片', prepend_1: '图片链接', prepend_2: '',
+            inputDefault_1: '', inputDefault_2: '',
+            insertText: props.bbcode ? `[img]${a}[/img]` : `<img src="${a}">`,
+        },
+        {
+            label: '删除线', prepend_1: '删除文字', prepend_2: '',
+            inputDefault_1: '', inputDefault_2: '',
+            insertText: props.bbcode ? `[s]${a}[/s]` : `<del>${a}</del>`,
+        },
+    ]
+    if (props.bbcode) {
+        for (const { label, tag, param } of extra) {
+            options.push({
+                label, prepend_1: '文字', prepend_2: param ? label : '',
+                inputDefault_1: '', inputDefault_2: param ?? '',
+                insertText: `[${tag}${param ? '=' + b : ''}]${a}[/${tag}]`,
+            })
+        }
+    }
+    return options
+})
+const codeTypeOptions = computed(() => codeTypeMap.value.map(({ label }, value) => ({ label, value })))
 
 //选项变动时，设置默认值
 watch(codeTypeSelected, () => {

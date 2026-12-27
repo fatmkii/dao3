@@ -1,14 +1,16 @@
 <template>
     <n-flex vertical :inert="mode === 'edit_thread' && disabled ? true : undefined">
         <!-- 实时预览用组件 -->
-        <template v-if="showPreview">
+        <n-flex v-if="showPreview" vertical :class="{ 'first-post-preview': mode !== 'post' }">
             <n-card v-if="mode !== 'post'" class="thread-title-container" size="small" key="title-card">
                 <span class="thread-title" :style="{ fontSize: commonStore.userCustom.fontSizeThreadList + 'px' }">
                     {{ titleInput || '标题预览' }} [0]
                 </span>
             </n-card>
-            <PostItem :post-data="postDataForPreview" :forum-id="0" :preview-mode="true" />
-        </template>
+            <PostItem :post-data="postDataForPreview" :forum-id="0" :preview-mode="true"
+                :no-image-mode="noImageMode" :no-emoji-mode="noEmojiMode" :no-custom-emoji-mode="noCustomEmojiMode"
+                :use-url-mode="useUrlMode" />
+        </n-flex>
         <!-- 昵称输入及功能 -->
         <n-flex size="small" :wrap="false" :align="'center'"
             :style="{ paddingRight: commonStore.isMobile ? '24px' : '0px' }">
@@ -82,9 +84,10 @@
             <!-- 代码 -->
             <n-popover placement="bottom-start" :trigger="commonStore.isMobile ? 'click' : 'hover'">
                 <template #trigger>
-                    <n-icon :size="commonStore.isMobile ? 28 : 32">
-                        <Code style="cursor: pointer;" @click="CodeModalCom?.show()" />
-                    </n-icon>
+                    <button type="button" aria-label="快捷代码" style="all: unset; display: flex; cursor: pointer;"
+                        @click="CodeModalCom?.show()">
+                        <n-icon :size="commonStore.isMobile ? 28 : 32"><Code /></n-icon>
+                    </button>
                 </template>
                 快捷代码
             </n-popover>
@@ -121,7 +124,7 @@
         <n-flex justify="end" :align="'center'">
             <AndroidImageUpload v-if="isAndroidApp" :user-is-locked="userIsLocked" :forum-id="forumId"
                 :thread-id="threadId" @insert-image="insertImageHandle" />
-            <ImageUpload v-else :user-is-locked="userIsLocked" :forum-id="forumId" :thread-id="threadId"
+            <ImageUpload v-else :bbcode="mode === 'post'" :user-is-locked="userIsLocked" :forum-id="forumId" :thread-id="threadId"
                 @insert-image="insertImageHandle" />
             <ThreadSchedulePicker v-if="mode === 'thread'" v-model="scheduledDateInput"
                 :disabled="handling || userIsLocked || disabled" />
@@ -132,7 +135,7 @@
             </span>
             <n-popover placement="bottom-start" trigger="hover" :disabled="commonStore.isMobile">
                 <template #trigger>
-                    <f-button type="primary" @click="handleCommit($event)" :loading="handling"
+                    <f-button class="post-theme-button" type="primary" @click="handleCommit($event)" :loading="handling"
                         :disabled="handling || userIsLocked || disabled || !!recordingPending">提交</f-button>
                 </template>
                 可以Ctrl+Enter
@@ -146,7 +149,7 @@
         <RollModal v-if="mode === 'post'" ref="RollModalCom" :thread-id="threadId" :forum-id="forumId"
             @refresh-posts-list="emit('refreshPostsList')" />
         <PingbiciModal ref="PingbiciModalCom" />
-        <CodeModal ref="CodeModalCom" @insert-code="insertCodeHandle" />
+        <CodeModal :bbcode="mode === 'post'" ref="CodeModalCom" @insert-code="insertCodeHandle" />
         <DrawerModal ref="DrawerModalCom" @insert-image="insertImageHandle" :user-is-locked="userIsLocked"
             :forum-id="forumId" :thread-id="threadId" />
 
@@ -277,6 +280,7 @@ const postDataForPreview = computed(() => ({
     random_head: 1,
     created_by_admin: 0, //0=一般用户 1=管理员发布，2=系统发布
     content: contentInput.value,
+    content_version: props.mode === 'post' ? 2 as const : 0 as const,
     nickname: nicknameInput.value,
     is_your_post: true,
     hongbao_data: null
@@ -288,6 +292,11 @@ const nicknameInputStyle = computed(() => {
 })
 
 //“功能”选项下拉框
+const scopedStorage = getScopedLocalStorage()
+const noImageMode = useStorage('no_image_mode', false, scopedStorage)
+const noEmojiMode = useStorage('no_emoji_mode', false, scopedStorage)
+const noCustomEmojiMode = useStorage('no_custom_emoji_mode', false, scopedStorage)
+const useUrlMode = useStorage('use_url_mode', false, scopedStorage)
 const showPreview = ref<boolean>(false) //实时预览
 const emojiAutoHide = useStorage<boolean>('emoji_auto_hide', false, getScopedLocalStorage()) //表情包自动收起
 function renderFuncOptions() {
@@ -409,6 +418,11 @@ function contentInputChange() {
 
 //响应子组件的emojiAppend事件
 function emojiAppend(emojiSrc: string, isMyEmoji: boolean) {
+    if (props.mode === 'post') {
+        const tag = isMyEmoji ? 'customemoji' : 'emoji'
+        insertTextAtCursorAndLog(`[${tag}]${emojiSrc}[/${tag}]`)
+        return
+    }
     const className = isMyEmoji ? 'custom-emoji-img' : 'emoji-img'
     insertTextAtCursorAndLog(`<img src='${emojiSrc}' class='${className}'>`)
 }
@@ -420,7 +434,7 @@ function insertCodeHandle(code: string) {
 
 //响应子组件的insertImage事件
 function insertImageHandle(imgSrc: string) {
-    insertTextAtCursorAndLog(`<img src='${imgSrc}' />`)
+    insertTextAtCursorAndLog(props.mode === 'post' ? `[img]${imgSrc}[/img]` : `<img src='${imgSrc}' />`)
 }
 
 //响应来自父组件的“回复引用”事件

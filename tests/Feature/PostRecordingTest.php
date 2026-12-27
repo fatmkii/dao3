@@ -215,7 +215,7 @@ class PostRecordingTest extends TestCase
     {
         $recording = $this->recording();
         $params = ['binggan' => $this->user->binggan, 'forum_id' => $this->thread->forum_id,
-            'thread_id' => 10001, 'recording_id' => $recording->id, 'content' => '正文', 'nickname' => '= ='];
+            'thread_id' => 10001, 'recording_id' => $recording->id, 'content_version' => 2, 'content' => '正文', 'nickname' => '= ='];
         $this->postJson('/api/posts/create', array_replace($params, ['content' => '']))->assertUnprocessable();
         $this->user->withAccessToken($this->user->createToken('web')->accessToken);
         $this->postJson('/api/posts/create', $params)->assertForbidden();
@@ -258,7 +258,7 @@ class PostRecordingTest extends TestCase
         $this->assertNull($recording->fresh()->post_id);
         $this->assertSame(0, Post::suffix(1)->count());
         $params = ['binggan' => $this->user->binggan, 'forum_id' => $this->thread->forum_id,
-            'thread_id' => 10001, 'recording_id' => $recording->id, 'content' => '正文', 'nickname' => '= ='];
+            'thread_id' => 10001, 'recording_id' => $recording->id, 'content_version' => 2, 'content' => '正文', 'nickname' => '= ='];
         $this->postJson('/api/posts/create', $params)->assertJsonPath('code', 200);
         $post = Post::suffix(1)->firstOrFail();
         $this->assertSame($post->id, $recording->fresh()->post_id);

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Common\PostContent;
 use App\Http\Controllers\Controller;
 use App\Services\AntiSpamService;
 use Illuminate\Http\Request;
@@ -397,10 +398,10 @@ class CommonController extends Controller
         if ($request->admin && $user->admin == 99) {
             //管理员可以投入最初的30万
             $olo = 300000;
-            $message = "我投入了300000个olo！<br>" . $request->message; //祝福池留言
+            $message = "我投入了300000个olo！\n" . PostContent::escape($request->message); //祝福池留言
         } else {
             $olo = 1000;
-            $message = "我投入了1000个olo！<br>" . $request->message; //祝福池留言
+            $message = "我投入了1000个olo！\n" . PostContent::escape($request->message); //祝福池留言
         }
 
         if (Carbon::now() < Carbon::create("2026-10-1 0:0:0") && $user->admin != 99) {

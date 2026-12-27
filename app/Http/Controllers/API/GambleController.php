@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Common\PostContent;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Database\QueryException;
@@ -129,7 +130,7 @@ class GambleController extends Controller
             //执行新回复流程
             $thread = $gamble_question->Thread;
             $thread_id = $thread->id;
-            $post_content = sprintf("我为“%s”下注了%u块奥利奥", $bet_option->option_text, $request->betting_olo); //TODO
+            $post_content = sprintf("我为“%s”下注了%u块奥利奥", PostContent::escape($bet_option->option_text), $request->betting_olo); //TODO
             // $post = new Post;
             // $post->setSuffix(intval($thread_id / 10000));
             // $post->created_binggan = $user->binggan;
@@ -323,7 +324,7 @@ class GambleController extends Controller
 
             //执行新回复流程
             $thread_id = $gamble_question->Thread->id;
-            $post_content = sprintf("管理员已为此菠菜开奖，中奖项为：%s <br>奖金已发放，恭喜中奖的各位！", $result_option->option_text);
+            $post_content = sprintf("管理员已为此菠菜开奖，中奖项为：%s\n奖金已发放，恭喜中奖的各位！", PostContent::escape($result_option->option_text));
 
             $post = Post::create([
                 'created_binggan' => $user->binggan,

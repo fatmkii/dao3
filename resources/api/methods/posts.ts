@@ -21,6 +21,7 @@ interface hongbaoPostData {
 }
 
 interface postData {
+    content_version: 0 | 1 | 2,
     edit_count?: number,
     recording_id?: number | null,
     recording_data?: RecordingData | null,
@@ -44,6 +45,7 @@ interface postData {
 
 //发新帖
 interface newPostParams {
+    content_version: 2,
     recording_id?: number,
     binggan: string,
     forum_id: number,

@@ -12,7 +12,5 @@
 </head>
 
 <body>
-    <div id='app' class="root-container">
-        <app></app>
-    </div>
+    <div id='app' class="root-container"></div>
 </body>

@@ -70,7 +70,8 @@
                         {{ deletedPostMessage }}
                     </n-button>
                 </div>
-                <PostContent v-if="!isAdminDeletedPost || deletedPostExpanded" :html="postContent"
+                <PostContent v-if="!isAdminDeletedPost || deletedPostExpanded" :content="postContent"
+                    :format="contentFormat" :options="displayOptions"
                     :style="postContentStyle" @element-change="postContentDom = $event" @image-click="handleImageClick" />
             </div>
 
@@ -110,6 +111,7 @@ import { myEmojisAddPoster, type myEmojisAddParams } from '@/api/methods/user'
 import PostFrame from '@/vue/Components/Post/PostFrame.vue'
 import PostContent from '@/vue/Components/Post/PostContent.vue'
 import { formatPostContent, linkPostUrls } from '@/vue/Components/Post/formatPostContent'
+import { escapeBBCode } from '@/vue/Components/Post/bbcode'
 import { renderIcon } from '@/js/func/renderIcon'
 import showDialog from '@/js/func/showDialog'
 import { useCommonStore } from '@/stores/common'
@@ -313,11 +315,25 @@ const deletedPostMessage = computed(() => {
 watch([() => props.postData.id, () => props.postData.is_deleted, isAdminDeletedPost], () => {
     deletedPostExpanded.value = false
 })
+const contentFormat = computed(() => {
+    if (props.postData.content_version === 2) return 'bbcode'
+    if (props.postData.content_version !== 0) return 'text'
+    return props.postData.floor === 0 ? 'first' : 'legacy'
+})
+const displayOptions = computed(() => ({
+    noImageMode: props.noImageMode,
+    noEmojiMode: props.noEmojiMode,
+    noCustomEmojiMode: props.noCustomEmojiMode,
+    useUrlMode: props.useUrlMode,
+    disableStyles: props.superAdminMode || props.adminMode,
+    mentions: props.noMentionMode ? [] : props.yourPostsList,
+    preview: props.previewMode,
+}))
 const postContent = computed(() => {//数据处理
-    let postContent: string
-    postContent = formatPostContent(props.postData.content, {
-        ...props, useUrlMode: false, disableStyles: props.superAdminMode || props.adminMode,
-    })
+    const legacy = contentFormat.value === 'legacy'
+    let postContent = legacy ? formatPostContent(props.postData.content, {
+        ...displayOptions.value, useUrlMode: false,
+    }) : props.postData.content
 
     //第三种屏蔽类型：不变更postData，仅进行折叠
     if (userStore.userData?.binggan.use_pingbici) {
@@ -360,7 +376,7 @@ const postContent = computed(() => {//数据处理
     }
 
     //处理折叠音视频模式
-    if (props.noVideoMode) {
+    if (props.noVideoMode && (legacy || contentFormat.value === 'first')) {
         const reg = new RegExp(/<video|<audio|<embed|<iframe/, "g");
         if (reg.test(postContent)) {
             postIsFolded.value = true
@@ -369,6 +385,7 @@ const postContent = computed(() => {//数据处理
 
     }
 
+    if (!legacy) return postContent
     //根据yourPostsList标注自己被引用的回复
     if (props.yourPostsList.length > 0 && !props.noMentionMode) {
         postContent = postContent.replace(/@№[0-9]+/g, (match) => {
@@ -423,13 +440,7 @@ function quoteClick() {
             postLines.length
         );
     }
-    const quoteContent =
-        "<span class='quote-content'>" +
-        postLines.join("\n") +
-        "\n" +
-        '@' + postFooterText.value +
-        "</span>" +
-        "\n";
+    const quoteContent = '[quote]' + escapeBBCode(postLines.join('\n') + '\n@' + postFooterText.value) + '[/quote]\n'
 
     emit("quoteClick", quoteContent);
 }

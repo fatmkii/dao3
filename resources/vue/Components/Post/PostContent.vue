@@ -1,8 +1,18 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, h, onBeforeUnmount, ref, watch } from 'vue'
 import { useCommonStore } from '@/stores/common'
+import { renderBBCode } from './bbcode'
+import { firstPost } from './firstPost'
+import type { PostDisplayOptions } from './formatPostContent'
 
-const props = defineProps<{ html: string }>()
+const props = defineProps<{
+    content: string
+    format: 'first' | 'legacy' | 'text' | 'bbcode'
+    options: PostDisplayOptions
+}>()
+const first = computed(() => props.format === 'first' ? firstPost(props.content, props.options) : undefined)
+const Decoration = () => first.value?.css ? h('style', first.value.css) : null
+const Reply = () => renderBBCode(props.content, props.options)
 const emit = defineEmits<{
     elementChange: [element: HTMLSpanElement | null]
     imageClick: [image: HTMLImageElement]
@@ -27,5 +37,13 @@ function handleClick(event: MouseEvent) {
 </script>
 
 <template>
-    <span ref="element" v-html="props.html" class="post-span" :style="style" @click="handleClick"></span>
+    <span v-if="format === 'legacy'" ref="element" class="post-span" :style="style" @click="handleClick" v-html="content"></span>
+    <span v-else ref="element" class="post-span" :style="style" @click="handleClick">
+        <template v-if="first">
+            <Decoration />
+            <span class="first-post-content" v-html="first.html"></span>
+        </template>
+        <Reply v-else-if="format === 'bbcode'" />
+        <template v-else>{{ content }}</template>
+    </span>
 </template>
