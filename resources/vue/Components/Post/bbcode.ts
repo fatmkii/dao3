@@ -1,9 +1,10 @@
+import Blackout from './Blackout.vue'
 import parse, { type TagNode } from '@bbob/parser'
 import { h, type VNodeChild } from 'vue'
 import type { PostDisplayOptions } from './formatPostContent'
 import { imageAttrs, safeUrl, textParts } from './postMarkup'
 
-const tags = ['b', 'i', 'u', 's', 'color', 'size', 'align', 'url', 'img', 'emoji', 'customemoji', 'quote', 'spoiler', 'code']
+const tags = ['b', 'i', 'u', 's', 'color', 'size', 'align', 'url', 'img', 'emoji', 'customemoji', 'quote', 'spoiler', 'blackout', 'code']
 
 export function escapeBBCode(value: string) {
     return value.replace(/[\\[\]]/g, '\\$&')
@@ -51,6 +52,9 @@ export function renderBBCode(source: string, options: PostDisplayOptions): VNode
                 result.push(h(tag, body()))
             } else if (simple && tag === 'quote') {
                 result.push(h('span', { class: 'quote-content' }, body()))
+            } else if (simple && tag === 'blackout') {
+                const nested = body()
+                result.push(h(Blackout, { key: start.from + ':' + literal() }, () => nested))
             } else if (simple && tag === 'code') {
                 result.push(h('code', source.slice(start.to, end.from)))
             } else if (tag === 'spoiler' && (simple || attr)) {

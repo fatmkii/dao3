@@ -121,7 +121,7 @@ test('BBCode formatting, plain code, malformed tags, URLs and literal quotes', a
 
 test('reply preview matches submitted source and declares version 2', async ({ page }) => {
     await openThread(page, [{ content_version: 0, content: '楼主' }]);
-    await page.getByRole('button', { name: '快捷代码' }).click();
+    await page.getByRole('button', { name: '折叠' }).click();
     await page.getByRole('button', { name: '插入', exact: true }).click();
     await expect(page.locator('#content-input')).toHaveValue('[spoiler=显示内容]隐藏内容[/spoiler]');
     const source = '[b]新版预览[/b]<b>HTML</b>';
@@ -177,4 +177,87 @@ test('battle messages render literal custom text and keep amount highlighting', 
     await expect(page.locator('.battle-card .big-number-2')).toHaveText('10,000');
     await expect(page.locator('.battle-card')).toContainText('<img src=x>台词');
     await expect(page.locator('.battle-card b,.battle-card img[src=x]')).toHaveCount(0);
+});
+
+test('BBCode toolbar wraps a selection, inserts at the caret and works on a narrow screen', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 740 });
+    await openThread(page, [{ content_version: 0, content: '楼主' }]);
+    const bar = page.getByRole('group', { name: 'BBCode 编辑栏' });
+    const button = (name: string) => bar.getByRole('button', { name, exact: true });
+    await expect(bar.getByRole('button')).toHaveText(['B', 'I', 'U', 'S', '色', '涂黑', '图', '折叠', '链接', '对齐', '撤回', '清空']);
+    for (const name of ['发红包', '大乱斗', 'Roll点', '涂鸦板', '屏蔽词']) {
+        await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+    }
+    await expect(page.getByRole('button', { name: '快捷代码' })).toHaveCount(0);
+    expect(await bar.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+    const input = page.getByPlaceholder('正文内容');
+    await input.fill('前中后');
+    await input.press('ArrowLeft');
+    await input.press('Shift+ArrowLeft');
+    await button('B').click();
+    await expect(input).toHaveValue('前[b]中[/b]后');
+    await button('撤回').click();
+    await expect(input).toHaveValue('前中后');
+    await input.fill('');
+    await button('图').click();
+    await page.keyboard.insertText('/favicon.ico');
+    await expect(input).toHaveValue('[img]/favicon.ico[/img]');
+    await button('清空').click();
+    await page.getByRole('button', { name: '确定', exact: true }).click();
+    await expect(input).toHaveValue('');
+});
+
+test('BBCode color, link and alignment dialogs preserve selected text', async ({ page }) => {
+    await openThread(page, [{ content_version: 0, content: '楼主' }]);
+    const input = page.getByPlaceholder('正文内容');
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await input.fill('测试');
+    await input.selectText();
+    await button('色').click();
+    await expect(page.locator('.n-color-picker-swatch')).toHaveCount(4);
+    await page.locator('.n-color-picker-swatch').nth(1).click();
+    await button('确认').click();
+    await expect(input).toHaveValue('[color=#BF3F53]测试[/color]');
+    await input.selectText();
+    await button('对齐').click();
+    await page.getByText('居右', { exact: true }).click();
+    await button('插入').click();
+    await expect(input).toHaveValue('[align=right][color=#BF3F53]测试[/color][/align]');
+    await input.fill('查看');
+    await input.selectText();
+    await button('链接').click();
+    await expect(page.getByPlaceholder('显示文字')).toHaveValue('查看');
+    await page.getByPlaceholder('链接网址').fill('https://example.org');
+    await button('插入').click();
+    await expect(input).toHaveValue('[url=https://example.org]查看[/url]');
+    await input.fill('');
+    await button('对齐').click();
+    await button('插入').click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(input).toBeFocused();
+    await page.keyboard.insertText('居中内容');
+    await expect(input).toHaveValue('[align=center]居中内容[/align]');
+});
+
+test('blackout hides formatted text until revealed in replies and preview', async ({ page }) => {
+    await openThread(page, [
+        { content_version: 0, content: '楼主' },
+        { content_version: 2, content: '[blackout][b]答案[/b][/blackout]' },
+    ]);
+    const post = page.locator('#f_1');
+    await expect(post.locator('[inert]')).toHaveCSS('opacity', '0');
+    await post.getByRole('button', { name: '显示涂黑内容' }).click();
+    await expect(post.locator('b')).toHaveText('答案');
+    await expect(post.locator('[inert]')).toHaveCount(0);
+    const input = page.getByPlaceholder('正文内容');
+    await input.fill('谜底');
+    await input.selectText();
+    await page.getByRole('button', { name: '涂黑', exact: true }).click();
+    await expect(input).toHaveValue('[blackout]谜底[/blackout]');
+    await page.getByRole('button', { name: '功能', exact: true }).hover();
+    await page.getByText('实时预览', { exact: true }).click();
+    const mask = page.getByRole('button', { name: '显示涂黑内容' });
+    await mask.press('Enter');
+    await expect(mask).toHaveCount(0);
+    await expect(page.getByText('谜底', { exact: true })).toBeVisible();
 });
