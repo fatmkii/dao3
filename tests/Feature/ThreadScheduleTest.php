@@ -93,13 +93,23 @@ class ThreadScheduleTest extends TestCase
 
     public function test_mixed_format_is_explicit_and_only_for_first_posts(): void
     {
-        $this->postJson('/api/threads/create', $this->body(['content_version' => 2]))
+        $this->postJson('/api/threads/create', $this->body(['content_version' => 1]))
             ->assertJsonValidationErrors('content_version');
         $response = $this->postJson('/api/threads/create', $this->body(['content_version' => 3, 'is_delay' => false]))
             ->assertJsonPath('code', 200);
         $id = $response->json('data.thread_id');
         $this->getJson("/api/threads/$id/first-post/edit")->assertJsonPath('data.first_post.content_version', 3);
         $this->getJson("/api/threads/$id/first-post/history")->assertJsonPath('data.first_post.content_version', 3);
+    }
+
+    public function test_plain_bbcode_first_post_keeps_its_format_on_edit(): void
+    {
+        $id = $this->postJson('/api/threads/create', $this->body(['content_version' => 2, 'is_delay' => false]))
+            ->assertJsonPath('code', 200)->json('data.thread_id');
+        $this->putJson("/api/threads/$id/first-post", [
+            'content' => '[b]修改[/b]', 'request_id' => fake()->uuid(), 'content_version' => 3,
+        ])->assertJsonPath('code', 200);
+        $this->getJson("/api/threads/$id/first-post/history")->assertJsonPath('data.first_post.content_version', 2);
     }
 
     public function test_legacy_requests_and_immediate_posts(): void

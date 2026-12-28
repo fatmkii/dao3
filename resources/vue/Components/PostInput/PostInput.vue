@@ -31,7 +31,7 @@
         <!-- 表情包 -->
         <EmojiTab :auto-hide="emojiAutoHide" :random-heads-group="randomHeadsGroup" @append-emoji="emojiAppend" />
         <!-- 功能图标栏 -->
-        <n-flex :size="commonStore.isMobile ? 'small' : 'medium'" justify="end" :align="'center'"
+        <n-flex v-if="mode !== 'thread'" :size="commonStore.isMobile ? 'small' : 'medium'" justify="end" :align="'center'"
             :style="{ paddingRight: commonStore.isMobile ? '24px' : '0px' }">
             <n-popover v-for="action in iconActions" :key="action.label" placement="bottom-start"
                 :trigger="commonStore.isMobile ? 'click' : 'hover'">
@@ -68,10 +68,13 @@
             @focus="handleContentFocus" />
         <!-- 提交按钮等 -->
         <n-flex justify="end" :align="'center'">
-            <AndroidImageUpload v-if="isAndroidApp" :user-is-locked="userIsLocked" :forum-id="forumId"
-                :thread-id="threadId" @insert-image="insertImageHandle" />
-            <ImageUpload v-else :bbcode="useBBCode" :user-is-locked="userIsLocked" :forum-id="forumId" :thread-id="threadId"
-                @insert-image="insertImageHandle" />
+            <div :class="mode === 'thread' ? 'thread-upload-row' : 'upload-inline'">
+                <AndroidImageUpload v-if="isAndroidApp" :user-is-locked="userIsLocked" :forum-id="forumId"
+                    :thread-id="threadId" @insert-image="insertImageHandle" />
+                <ImageUpload v-else :bbcode="useBBCode" :user-is-locked="userIsLocked" :forum-id="forumId" :thread-id="threadId"
+                    @insert-image="insertImageHandle" />
+                <slot name="decoration" />
+            </div>
             <ThreadSchedulePicker v-if="mode === 'thread'" v-model="scheduledDateInput"
                 :disabled="handling || userIsLocked || disabled" />
             <span v-if="recordingAttachment" class="recording-attachment-link" role="link"
@@ -94,9 +97,9 @@
             :random-heads-group="randomHeadsGroup" @refresh-posts-list="emit('refreshPostsList')" />
         <RollModal v-if="mode === 'post'" ref="RollModalCom" :thread-id="threadId" :forum-id="forumId"
             @refresh-posts-list="emit('refreshPostsList')" />
-        <PingbiciModal ref="PingbiciModalCom" />
+        <PingbiciModal v-if="mode !== 'thread'" ref="PingbiciModalCom" />
         <CodeModal ref="CodeModalCom" @insert-code="insertTextAtCursorAndLog" @align="wrapSelection('align', $event)" />
-        <DrawerModal ref="DrawerModalCom" @insert-image="insertImageHandle" :user-is-locked="userIsLocked"
+        <DrawerModal v-if="mode !== 'thread'" ref="DrawerModalCom" @insert-image="insertImageHandle" :user-is-locked="userIsLocked"
             :forum-id="forumId" :thread-id="threadId" />
 
     </n-flex>
@@ -149,7 +152,7 @@ const DrawerModalCom = ref<InstanceType<typeof DrawerModal> | null>(null)
 //组件props
 interface Props {
     mode: 'post' | 'thread' | 'edit_thread',
-    firstPostVersion?: 0 | 3,
+    firstPostVersion?: 0 | 2 | 3,
     initialValue?: { nickname: string, title: string, content: string },
     disabled: boolean,//可否输入（有时候需要禁止输入？）
     handling: boolean,//是否正在提交的状态
@@ -215,7 +218,8 @@ function resetInput() {
     postWithAdmin.value = false
 }
 
-const useBBCode = computed(() => props.mode !== 'edit_thread' || props.firstPostVersion === 3)
+const contentVersion = computed<0 | 2 | 3>(() => props.mode === 'post' ? 2 : props.firstPostVersion ?? 0)
+const useBBCode = computed(() => contentVersion.value !== 0)
 
 //实时预览用的虚拟postData
 const postDataForPreview = computed(() => ({
@@ -229,7 +233,7 @@ const postDataForPreview = computed(() => ({
     random_head: 1,
     created_by_admin: 0, //0=一般用户 1=管理员发布，2=系统发布
     content: contentInput.value,
-    content_version: props.mode === 'post' ? 2 as const : useBBCode.value ? 3 as const : 0 as const,
+    content_version: contentVersion.value,
     nickname: nicknameInput.value,
     is_your_post: true,
     hongbao_data: null
@@ -501,6 +505,14 @@ defineExpose({ quoteHandle, isTyping, resetInput })
 </script>
 
 <style scoped>
+.upload-inline { display: contents; }
+.thread-upload-row {
+    display: flex;
+    flex-basis: 100%;
+    justify-content: space-between;
+    align-items: center;
+}
+.thread-upload-row :deep(.n-upload) { width: auto; }
 .post-action {
     display: flex;
     padding: 0;

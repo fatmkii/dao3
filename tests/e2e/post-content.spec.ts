@@ -297,3 +297,73 @@ test('mixed first posts parse only sanitized text and retain BBCode tools on edi
     await expect(page.locator('#revision-0 b')).toHaveText('混排');
     await expect(page.locator('#revision-0 b')).not.toHaveCSS('color', 'rgb(18, 52, 86)');
 });
+
+test('page decoration supports static selectors, sidebar replacement and a persistent off switch', async ({ page }) => {
+    await page.route('https://decor.test/icon', route => route.fulfill({
+        contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle r="8"/></svg>',
+    }));
+    const content = '<style>.sidebar-button{background-image:url(https://decor.test/icon)}' +
+        '.post-item .post-footer-text{color:#123456;display:none;position:fixed;margin:100px}' +
+        '.bbcode-toolbar > button{border-radius:13px} .sidebar:has(button){display:none}' +
+        '.sidebar-button:hover{background-image:url(https://decor.test/hover)}</style>' +
+        '<b style="color:#123456">首楼</b>[b]混排[/b]';
+    await openThread(page, [
+        { content_version: 3, content },
+        { content_version: 0, content: '<style>body{background-color:#234567}</style>历史回复' },
+    ]);
+    const icon = page.locator('.sidebar-button .n-icon');
+    const footer = page.locator('#f_1 .post-footer-text');
+    await expect(icon).toHaveCSS('visibility', 'hidden');
+    await expect(footer).toHaveCSS('color', 'rgb(18, 52, 86)');
+    await expect(footer).toBeVisible();
+    await expect(footer).not.toHaveCSS('position', 'fixed');
+    await expect(footer).not.toHaveCSS('margin-top', '100px');
+    await expect(page.getByRole('button', { name: 'B', exact: true })).toHaveCSS('border-radius', '13px');
+    await page.getByRole('button', { name: '展开侧栏' }).click();
+    await expect(page.getByRole('button', { name: '收起侧栏' })).toBeVisible();
+    await page.getByRole('button', { name: '屏蔽', exact: true }).hover();
+    await page.getByText('关闭装修', { exact: true }).click();
+    await expect(icon).toBeVisible();
+    await expect(footer).not.toHaveCSS('color', 'rgb(18, 52, 86)');
+    await expect(page.locator('body')).not.toHaveCSS('background-color', 'rgb(35, 69, 103)');
+    await expect(page.locator('#f_0 b')).toHaveText(['首楼', '混排']);
+    await page.reload();
+    await expect(page.locator('#f_0 b')).toHaveCount(2);
+    await expect(page.locator('.sidebar-button')).toHaveCSS('background-image', 'none');
+    await page.getByRole('button', { name: '屏蔽', exact: true }).hover();
+    await page.getByText('关闭装修', { exact: true }).click();
+    await expect(icon).toHaveCSS('visibility', 'hidden');
+    await page.getByText('图片', { exact: true }).click();
+    await expect(icon).toBeVisible();
+    await expect(page.locator('.sidebar-button')).toHaveCSS('background-image', 'none');
+});
+
+test('failed sidebar image keeps the original icon', async ({ page }) => {
+    await page.route('https://decor.test/broken', route => route.abort());
+    await openThread(page, [{
+        content_version: 3, content: '<style>.sidebar-button{background-image:url(https://decor.test/broken)}</style>首楼',
+    }]);
+    await expect(page.locator('.sidebar-button')).toHaveCSS('background-image', 'url("https://decor.test/broken")');
+    await expect(page.locator('.sidebar-button .n-icon')).toBeVisible();
+});
+
+test('BBCode-only first posts stay literal in the thread, editor and history', async ({ page }) => {
+    const content = '<b>HTML</b>[b]文字[/b]';
+    await openThread(page, [{ content_version: 2, content }]);
+    const first = page.locator('#f_0 .post-span');
+    await expect(first).toHaveText('<b>HTML</b>文字');
+    const data = { ...context, first_post: { ...context.first_post, content_version: 2, content } };
+    await page.route('**/first-post/edit', route => route.fulfill({ json: { code: 200, data } }));
+    await page.getByRole('link', { name: '修改', exact: true }).click();
+    await expect(page.getByPlaceholder('正文内容')).toHaveValue(content);
+    await expect(page.getByText('我要装修', { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: '功能', exact: true }).hover();
+    await page.getByText('实时预览', { exact: true }).click();
+    await expect(page.locator('.first-post-preview .post-span')).toHaveText('<b>HTML</b>文字');
+    await page.route('**/first-post/history**', route => route.fulfill({ json: { code: 200, data: {
+        ...data, pagination: { currentPage: 1, lastPage: 1, total: 1 },
+        versions: [{ version: 0, content, version_at: context.thread_data.created_at, is_current: true }],
+    } } }));
+    await page.goto('/edit-thread-history/10001');
+    await expect(page.locator('#revision-0 .post-span')).toHaveText('<b>HTML</b>文字');
+});

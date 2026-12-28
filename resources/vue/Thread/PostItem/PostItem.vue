@@ -147,6 +147,7 @@ interface Props {
     yourPostsList?: number[],
     randomHeadGroupIndex?: number,
     antiJingfen?: boolean,
+    noDecoration?: boolean,
     noImageMode?: boolean,
     noEmojiMode?: boolean,
     noCustomEmojiMode?: boolean,
@@ -319,14 +320,14 @@ const contentFormat = computed(() => {
     if (props.postData.content_version === 3 && props.postData.floor === 0) return 'mixed'
     if (props.postData.content_version === 2) return 'bbcode'
     if (props.postData.content_version !== 0) return 'text'
-    return props.postData.floor === 0 ? 'first' : 'legacy'
+    return props.postData.floor === 0 || props.noDecoration ? 'first' : 'legacy'
 })
 const displayOptions = computed(() => ({
     noImageMode: props.noImageMode,
     noEmojiMode: props.noEmojiMode,
     noCustomEmojiMode: props.noCustomEmojiMode,
     useUrlMode: props.useUrlMode,
-    disableStyles: props.superAdminMode || props.adminMode,
+    disableStyles: props.noDecoration || props.superAdminMode || props.adminMode,
     mentions: props.noMentionMode ? [] : props.yourPostsList,
     preview: props.previewMode,
 }))

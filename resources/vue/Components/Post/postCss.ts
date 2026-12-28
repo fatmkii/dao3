@@ -3,14 +3,15 @@ import { generate, parse, walk, type CssNode } from 'css-tree'
 const background = ['background', 'background-image', 'background-color', 'background-repeat',
     'background-size', 'background-position', 'background-attachment']
 const card = [...background, 'border', 'border-color', 'border-width', 'border-style', 'border-radius', 'box-shadow']
-const button = ['color', 'background-color', 'border-color']
-const local = [...card, 'color', 'font-weight', 'font-size', 'font-style', 'text-decoration',
-    'text-align', 'line-height', 'letter-spacing', 'margin', 'padding', 'text-shadow']
+const colors = ['color', 'background-color', 'border-color']
+const appearance = [...card, 'color', 'font-weight', 'font-size', 'font-style', 'text-decoration', 'text-shadow', 'letter-spacing']
+const local = [...appearance, 'text-align', 'line-height', 'margin', 'padding']
 
 function safeDeclaration(node: CssNode, allowed: string[], noImage: boolean): string {
     if (node.type !== 'Declaration' || node.value.type !== 'Value') return ''
     const prop = node.property.toLowerCase()
     if (!allowed.includes(prop)) return ''
+    const outside = allowed === appearance
     let valid = true
     walk(node.value, child => {
         switch (child.type) {
@@ -19,6 +20,10 @@ function safeDeclaration(node: CssNode, allowed: string[], noImage: boolean): st
                 if (!/^[a-z-]+$/i.test(child.name)) valid = false
                 break
             case 'Dimension':
+                if (outside && ['border', 'border-width', 'letter-spacing', 'text-shadow', 'box-shadow'].includes(prop)) {
+                    const limit = prop.endsWith('shadow') ? 16 : 4
+                    if (child.unit !== 'px' || Math.abs(Number(child.value)) > limit) valid = false
+                }
                 if (!/^(px|em|rem|deg)$/i.test(child.unit)) valid = false
                 if (child.unit !== 'deg' && Math.abs(Number(child.value)) > (child.unit === 'px' ? 128 : 8)) valid = false
                 break
@@ -42,6 +47,8 @@ function safeDeclaration(node: CssNode, allowed: string[], noImage: boolean): st
     if (!valid) return ''
     const value = generate(node.value)
     if (!CSS.supports(prop, value)) return ''
+    if (outside && prop === 'font-size' && parseFloat(value) > 24) return ''
+    if (outside && prop.endsWith('shadow') && node.value.children.toArray().some(n => n.type === 'Operator' && n.value === ',')) return ''
     if (prop === 'font-size' && !/^(1[2-9]|[23]\d|4[0-8])px$/.test(value)) return ''
     if (prop === 'line-height' && !/^(normal|[12](\.\d+)?|3)$/.test(value)) return ''
     if (['margin', 'padding', 'letter-spacing', 'border-width'].includes(prop) && /[%\-]/.test(value)) return ''
@@ -58,17 +65,36 @@ export function inlineCss(source: string, noImage: boolean) {
     return ''
 }
 
-// 选择器只作为装修目标的名字，实际输出使用站点控制的选择器。
-function target(name: string, preview: boolean): [string, string[]] | undefined {
-    const scope = preview ? '.first-post-preview' : '.thread-page'
-    if (name === 'body' || name === '#app') return [preview ? scope : name, background]
-    if (name === '.n-button') return [scope + ' .post-theme-button', button]
-    if (name === '.post-item' || name === '.thread-title-container' || /^#f_\d+$/.test(name)) {
-        return [scope + ' ' + name, card]
+// 只接受静态的标签、类、楼层号与有限层级，先验证再加页面作用域。
+function targets(selector: CssNode, preview: boolean): [string, string[]][] {
+    if (selector.type !== 'Selector' || selector.children.size > 12) return []
+    const scope = preview ? '.first-post-preview' : '#app'
+    const name = generate(selector)
+    if (name === 'body' || name === '#app') return [[preview ? scope : name, background]]
+    let depth = 1
+    let hover = false
+    for (const part of selector.children) {
+        if (part.type === 'Combinator') {
+            if (![' ', '>'].includes(part.name) || ++depth > 4) return []
+            continue
+        }
+        if (part.type === 'ClassSelector' && /^[a-zA-Z_][\w-]*$/.test(part.name)) continue
+        if (part.type === 'TypeSelector' && /^[a-zA-Z][\w-]*$/.test(part.name)) continue
+        if (part.type === 'IdSelector' && /^f_\d+$/.test(part.name)) continue
+        if (part.type === 'PseudoClassSelector' && part.name === 'hover' && !part.children && part === selector.children.last) {
+            hover = true
+            continue
+        }
+        return []
     }
+    const result: [string, string[]][] = [[scope + ' ' + name, hover ? colors : appearance]]
+    // HTML 净化后自定义类名带前缀。正文可以保留独立的间距规则。
     const content = scope + ' .first-post-content'
-    if (name === '.post-span' || name === '.post-content') return [content, local]
-    if (/^\.[a-zA-Z_][\w-]*$/.test(name)) return [content + ' .decoration-' + name.slice(1), local]
+    if (name === '.post-span' || name === '.post-content') result.push([content, local])
+    if (name.includes('.')) {
+        result.push([content + ' ' + name.replaceAll('.', '.decoration-'), hover ? colors : local])
+    }
+    return result
 }
 
 export function themeCss(source: string, noImage: boolean, preview: boolean) {
@@ -81,11 +107,10 @@ export function themeCss(source: string, noImage: boolean, preview: boolean) {
             // 同类目标共用声明，避免长选择器列表反复解析、放大同一段 CSS。
             const groups = new Map<string[], string[]>()
             for (const selector of rule.prelude.children) {
-                const mapping = target(generate(selector), preview)
-                if (!mapping) continue
-                const [destination, properties] = mapping
-                if (!groups.has(properties)) groups.set(properties, [])
-                groups.get(properties)!.push(destination)
+                for (const [destination, properties] of targets(selector, preview)) {
+                    if (!groups.has(properties)) groups.set(properties, [])
+                    groups.get(properties)!.push(destination)
+                }
             }
             for (const [properties, destinations] of groups) {
                 const declarations = rule.block.children.toArray()

@@ -6,7 +6,7 @@ export interface FirstPostContext {
     thread_data: threadData
     forum_data: forumData
     first_post: {
-        content_version: 0 | 3
+        content_version: 0 | 2 | 3
         nickname: string
         content?: string
         random_head: number | null

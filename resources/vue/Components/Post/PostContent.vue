@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, h, onBeforeUnmount, ref, watch, watchPostEffect } from 'vue'
 import { useCommonStore } from '@/stores/common'
 import { renderBBCode } from './bbcode'
 import { firstPost } from './firstPost'
@@ -24,6 +24,26 @@ const element = ref<HTMLSpanElement | null>(null)
 const style = computed(() => ({ fontSize: commonStore.userCustom.fontSizePost + 'px' }))
 watch(element, value => emit('elementChange', value), { flush: 'post' })
 onBeforeUnmount(() => emit('elementChange', null))
+
+// CSS 背景位于图标后面。只有当前主题的单张背景图加载成功后才隐藏原图标。
+watchPostEffect(onCleanup => {
+    if (!first.value?.css || props.options.preview || props.options.noImageMode) return
+    const page = element.value?.closest('.thread-page')
+    const button = page?.querySelector(':scope > .sidebar > .sidebar-button')
+    if (!button) return
+    const background = getComputedStyle(button).backgroundImage
+    const url = background.match(/^url\("(https:\/\/[^"]+)"\)$/)?.[1]
+    if (!url) return
+    const image = new Image()
+    image.onload = () => {
+        if (getComputedStyle(button).backgroundImage === background) button.setAttribute('data-custom-icon', '')
+    }
+    image.src = url
+    onCleanup(() => {
+        image.onload = null
+        button.removeAttribute('data-custom-icon')
+    })
+})
 
 function handleClick(event: MouseEvent) {
     const target = event.target
