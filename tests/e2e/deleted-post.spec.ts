@@ -45,7 +45,7 @@ for (const viewer of ['管理员', '发帖者']) {
                     created_at: '2026-09-20 12:00:00', updated_at: '2026-09-20 12:00:00',
                 },
                 posts_data: { currentPage: 1, lastPage: 1, data: [{
-                    id: 1001, thread_id: 123, floor: 1, is_deleted: deletionState,
+                    id: 1001, thread_id: 123, floor: 1, content_version: 0, is_deleted: deletionState,
                     is_your_post: viewer === '发帖者', random_head: 0, created_by_admin: 0,
                     nickname: '测试用户', created_at: '2026-09-20 12:00:00',
                     battle_id: null, hongbao_id: null, hongbao_data: null,

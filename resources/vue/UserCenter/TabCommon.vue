@@ -222,6 +222,7 @@ const imgHostOptions = computed(() => isAndroidApp.value
 
 //实时预览用的虚拟postData
 const postDataForPreview = {
+    content_version: 0 as const,
     id: 0,
     created_at: '2021-04-28 00:44:23',
     is_deleted: 0,//0=正常；1=被用户删除；2=被管理员删除

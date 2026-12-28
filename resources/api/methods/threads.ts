@@ -40,6 +40,7 @@ interface newThreadParams {
     forum_id: number,
     title: string,
     content: string,
+    content_version: 2 | 3,
     nickname: string,
     subtitle: subtitlesType,
     thread_type: threadType,

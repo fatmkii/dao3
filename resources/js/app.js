@@ -26,9 +26,7 @@ async function start() {
     }
 
     const pinia = createPinia()
-    const app = createApp({})
-
-    app.component('app', root_component)
+    const app = createApp(root_component)
     app.use(router)
     app.use(pinia)
     app.mount('#app')

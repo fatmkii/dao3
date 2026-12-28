@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Common\PostContent;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -45,6 +46,7 @@ class PostController extends Controller
             'post_with_admin' => 'boolean',
         ]);
 
+        $contentVersion = PostContent::replyVersion($request);
         $user = $request->user();
 
         $thread = Thread::find($request->thread_id);
@@ -122,6 +124,7 @@ class PostController extends Controller
                 'forum_id' => $request->forum_id,
                 'thread_id' => $request->thread_id,
                 'content' => $request->content,
+                'content_version' => $contentVersion,
                 'recording_id' => $recording?->id,
                 'nickname' => $request->nickname,
                 'created_by_admin' => $request->post_with_admin ? 1 : 0,
@@ -638,7 +641,7 @@ class PostController extends Controller
                 'created_binggan' => $user->binggan,
                 'forum_id' => $request->forum_id,
                 'thread_id' => $request->thread_id,
-                'content' => $roll_result_str,
+                'content' => PostContent::escape($roll_result_str),
                 'nickname' => 'Roll点系统',
                 'created_by_admin' => 2,
                 'created_IP' => $request->ip(),

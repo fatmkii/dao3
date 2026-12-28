@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Common\PostContent;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
@@ -194,7 +195,7 @@ class HongbaoPostController extends Controller
             'hongbao_key_word' => 'required|string'
         ]);
 
-
+        $contentVersion = PostContent::replyVersion($request);
         $user = $request->user();
 
         $thread = Thread::find($request->thread_id);
@@ -249,14 +250,14 @@ class HongbaoPostController extends Controller
                 return $this->claimError(ResponseCode::HONGBAO_TOO_MANY);
             }
 
-            $post = DB::transaction(fn () => $this->createClaimReply($request, $user, $request->content));
+            $post = DB::transaction(fn () => $this->createClaimReply($request, $user, $request->content, $contentVersion));
             UserMedalRecord::check_floor($post->floor, $user);
             $user->UserMedalRecord()->firstOrCreate()->push_posts_num();
 
             return $this->claimError(ResponseCode::HONGBAO_KEYWORD_WRONG);
         }
 
-        [$post, $packetFloor, $coin] = DB::transaction(function () use ($request, $user, $thread, $hongbao, $key) {
+        [$post, $packetFloor, $coin] = DB::transaction(function () use ($request, $user, $thread, $hongbao, $key, $contentVersion) {
             // 领取者先锁定同一红包，再用最新库存和领取记录决定是否写入。
             $packet = HongbaoPost::withTrashed()->lockForUpdate()->find($hongbao->id);
             if (!$packet || ($packet->trashed() && $packet->num_remains > 0)) {
@@ -281,7 +282,7 @@ class HongbaoPostController extends Controller
             $content = $packet->key_word_type == 3
                 ? '--红包口令: （暗号红包已隐藏口令）'
                 : $request->content;
-            $post = $this->createClaimReply($request, $user, $content);
+            $post = $this->createClaimReply($request, $user, $content, $contentVersion);
             $result = $isLast
                 ? sprintf('恭喜抢到来自№%d楼的最后一个红包，有%d个奥利奥！', $packet->floor, $coin)
                 : sprintf('你抢到了来自№%d楼的%d个奥利奥！', $packet->floor, $coin);
@@ -290,12 +291,12 @@ class HongbaoPostController extends Controller
             $message = '';
             if ($packet->message) {
                 $message = $packet->message;
-                $result .= '<br>——'.$message;
+                $result .= "\n——".PostContent::escape($message);
             }
             $messages = $packet->message_json;
             if ($messages) {
                 $message = $messages[array_rand($messages)];
-                $result .= '<br>——'.$message;
+                $result .= "\n——".PostContent::escape($message);
             }
 
             $packet->olo_remains -= $coin;
@@ -358,13 +359,14 @@ class HongbaoPostController extends Controller
         }
     }
 
-    private function createClaimReply(Request $request, User $user, string $content): Post
+    private function createClaimReply(Request $request, User $user, string $content, int $contentVersion): Post
     {
         $post = Post::create([
             'created_binggan' => $user->binggan,
             'forum_id' => $request->forum_id,
             'thread_id' => $request->thread_id,
             'content' => $content,
+            'content_version' => $contentVersion,
             'nickname' => $request->nickname,
             'created_by_admin' => $request->post_with_admin ? 1 : 0,
             'created_IP' => $request->ip(),

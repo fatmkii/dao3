@@ -140,6 +140,7 @@ class ThreadFirstPostController extends Controller
         return [
             'thread_data' => $thread, 'forum_data' => $thread->forum,
             'first_post' => [
+                'content_version' => $post->content_version,
                 'nickname' => $post->getRawOriginal('nickname'), 'content' => $post->getRawOriginal('content'),
                 'random_head' => $post->random_head, 'created_by_admin' => $post->getRawOriginal('created_by_admin'),
                 'is_deleted' => $post->is_deleted,

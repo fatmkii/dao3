@@ -1,14 +1,16 @@
 <template>
     <n-flex vertical :inert="mode === 'edit_thread' && disabled ? true : undefined">
         <!-- 实时预览用组件 -->
-        <template v-if="showPreview">
+        <n-flex v-if="showPreview" vertical :class="{ 'first-post-preview': mode !== 'post' }">
             <n-card v-if="mode !== 'post'" class="thread-title-container" size="small" key="title-card">
                 <span class="thread-title" :style="{ fontSize: commonStore.userCustom.fontSizeThreadList + 'px' }">
                     {{ titleInput || '标题预览' }} [0]
                 </span>
             </n-card>
-            <PostItem :post-data="postDataForPreview" :forum-id="0" :preview-mode="true" />
-        </template>
+            <PostItem :post-data="postDataForPreview" :forum-id="0" :preview-mode="true"
+                :no-image-mode="noImageMode" :no-emoji-mode="noEmojiMode" :no-custom-emoji-mode="noCustomEmojiMode"
+                :use-url-mode="useUrlMode" />
+        </n-flex>
         <!-- 昵称输入及功能 -->
         <n-flex size="small" :wrap="false" :align="'center'"
             :style="{ paddingRight: commonStore.isMobile ? '24px' : '0px' }">
@@ -29,15 +31,17 @@
         <!-- 表情包 -->
         <EmojiTab :auto-hide="emojiAutoHide" :random-heads-group="randomHeadsGroup" @append-emoji="emojiAppend" />
         <!-- 功能图标栏 -->
-        <n-flex :size="commonStore.isMobile ? 'small' : 'medium'" justify="end" :align="'center'"
+        <n-flex v-if="mode !== 'thread'" :size="commonStore.isMobile ? 'small' : 'medium'" justify="end" :align="'center'"
             :style="{ paddingRight: commonStore.isMobile ? '24px' : '0px' }">
-            <!-- 不常用涂鸦板和屏蔽词折叠 -->
-            <n-dropdown trigger="click" :options="IconOptions" @select="dropdownSelect"
-                :size="commonStore.isMobile ? 'medium' : 'large'">
-                <n-icon :size="commonStore.isMobile ? 20 : 24" style="cursor: pointer;">
-                    <Dropdown />
-                </n-icon>
-            </n-dropdown>
+            <n-popover v-for="action in iconActions" :key="action.label" placement="bottom-start"
+                :trigger="commonStore.isMobile ? 'click' : 'hover'">
+                <template #trigger>
+                    <button type="button" class="post-action" :aria-label="action.label" @click="action.open">
+                        <n-icon :size="commonStore.isMobile ? 28 : 32" :component="action.icon" />
+                    </button>
+                </template>
+                {{ action.label }}
+            </n-popover>
             <n-popover v-if="recordingVisible" placement="bottom-start"
                 :trigger="commonStore.isMobile ? 'click' : 'hover'">
                 <template #trigger>
@@ -49,66 +53,11 @@
                 </template>
                 录音
             </n-popover>
-            <!-- 红包 -->
-            <n-popover v-if="mode === 'post'" placement="bottom-start"
-                :trigger="commonStore.isMobile ? 'click' : 'hover'">
-                <template #trigger>
-                    <n-icon :size="commonStore.isMobile ? 28 : 32">
-                        <Hongbao style="cursor: pointer;" @click="HongbaoModalCom?.show()" />
-                    </n-icon>
-                </template>
-                发红包
-            </n-popover>
-            <!-- 大乱斗 -->
-            <n-popover v-if="mode === 'post'" placement="bottom-start"
-                :trigger="commonStore.isMobile ? 'click' : 'hover'">
-                <template #trigger>
-                    <n-icon :size="commonStore.isMobile ? 28 : 32">
-                        <Game style="cursor: pointer;" @click="BattleModalCom?.show()" />
-                    </n-icon>
-                </template>
-                大乱斗
-            </n-popover>
-            <!-- roll点 -->
-            <n-popover v-if="mode === 'post'" placement="bottom-start"
-                :trigger="commonStore.isMobile ? 'click' : 'hover'">
-                <template #trigger>
-                    <n-icon :size="commonStore.isMobile ? 28 : 32">
-                        <Dice style="cursor: pointer;" @click="RollModalCom?.show()" />
-                    </n-icon>
-                </template>
-                Roll点
-            </n-popover>
-            <!-- 代码 -->
-            <n-popover placement="bottom-start" :trigger="commonStore.isMobile ? 'click' : 'hover'">
-                <template #trigger>
-                    <n-icon :size="commonStore.isMobile ? 28 : 32">
-                        <Code style="cursor: pointer;" @click="CodeModalCom?.show()" />
-                    </n-icon>
-                </template>
-                快捷代码
-            </n-popover>
-            <!-- 分割线 -->
-            <n-divider vertical />
-            <!-- 撤销 -->
-            <n-popover placement="bottom-start" :trigger="commonStore.isMobile ? 'click' : 'hover'">
-                <template #trigger>
-                    <n-icon :size="commonStore.isMobile ? 28 : 32">
-                        <Undo style="cursor: pointer;" @click="contentInputRevoke" />
-                    </n-icon>
-                </template>
-                撤销
-            </n-popover>
-            <!-- 清空 -->
-            <n-popover placement="bottom-start" :trigger="commonStore.isMobile ? 'click' : 'hover'">
-                <template #trigger>
-                    <n-icon :size="commonStore.isMobile ? 28 : 32">
-                        <Earser style="cursor: pointer;" @click="clearContent" />
-                    </n-icon>
-                </template>
-                清空
-            </n-popover>
         </n-flex>
+        <!-- BBCode 编辑栏 -->
+        <BBCodeToolbar v-if="useBBCode" :disabled="userIsLocked || disabled"
+            @wrap="wrapSelection" @dialog="CodeModalCom?.show($event, selectedText)"
+            @undo="contentInputRevoke" @clear="clearContent" />
         <!-- 输入框 -->
         <n-input v-model:value="contentInput" type="textarea" :placeholder="textareaPlaceHolder" :rows="inputRows"
             ref="contentInputDom" :style="inputStyle" :input-props="{ id: 'content-input' }" :disabled="userIsLocked || disabled"
@@ -119,10 +68,13 @@
             @focus="handleContentFocus" />
         <!-- 提交按钮等 -->
         <n-flex justify="end" :align="'center'">
-            <AndroidImageUpload v-if="isAndroidApp" :user-is-locked="userIsLocked" :forum-id="forumId"
-                :thread-id="threadId" @insert-image="insertImageHandle" />
-            <ImageUpload v-else :user-is-locked="userIsLocked" :forum-id="forumId" :thread-id="threadId"
-                @insert-image="insertImageHandle" />
+            <div :class="mode === 'thread' ? 'thread-upload-row' : 'upload-inline'">
+                <AndroidImageUpload v-if="isAndroidApp" :user-is-locked="userIsLocked" :forum-id="forumId"
+                    :thread-id="threadId" @insert-image="insertImageHandle" />
+                <ImageUpload v-else :bbcode="useBBCode" :user-is-locked="userIsLocked" :forum-id="forumId" :thread-id="threadId"
+                    @insert-image="insertImageHandle" />
+                <slot name="decoration" />
+            </div>
             <ThreadSchedulePicker v-if="mode === 'thread'" v-model="scheduledDateInput"
                 :disabled="handling || userIsLocked || disabled" />
             <span v-if="recordingAttachment" class="recording-attachment-link" role="link"
@@ -132,7 +84,7 @@
             </span>
             <n-popover placement="bottom-start" trigger="hover" :disabled="commonStore.isMobile">
                 <template #trigger>
-                    <f-button type="primary" @click="handleCommit($event)" :loading="handling"
+                    <f-button class="post-theme-button" type="primary" @click="handleCommit($event)" :loading="handling"
                         :disabled="handling || userIsLocked || disabled || !!recordingPending">提交</f-button>
                 </template>
                 可以Ctrl+Enter
@@ -145,9 +97,9 @@
             :random-heads-group="randomHeadsGroup" @refresh-posts-list="emit('refreshPostsList')" />
         <RollModal v-if="mode === 'post'" ref="RollModalCom" :thread-id="threadId" :forum-id="forumId"
             @refresh-posts-list="emit('refreshPostsList')" />
-        <PingbiciModal ref="PingbiciModalCom" />
-        <CodeModal ref="CodeModalCom" @insert-code="insertCodeHandle" />
-        <DrawerModal ref="DrawerModalCom" @insert-image="insertImageHandle" :user-is-locked="userIsLocked"
+        <PingbiciModal v-if="mode !== 'thread'" ref="PingbiciModalCom" />
+        <CodeModal ref="CodeModalCom" @insert-code="insertTextAtCursorAndLog" @align="wrapSelection('align', $event)" />
+        <DrawerModal v-if="mode !== 'thread'" ref="DrawerModalCom" @insert-image="insertImageHandle" :user-is-locked="userIsLocked"
             :forum-id="forumId" :thread-id="threadId" />
 
     </n-flex>
@@ -155,7 +107,6 @@
 
 <script setup lang="ts">
 import { useRecordingAttachment } from '@/composables/useRecordingAttachment'
-import { renderIcon } from '@/js/func/renderIcon'
 import showDialog from '@/js/func/showDialog'
 import { useAndroidAppBridge } from '@/composables/useAndroidAppBridge'
 import { useCommonStore } from '@/stores/common'
@@ -164,16 +115,17 @@ import RollModal from '@/vue/Components/PostInput/RollModal.vue'
 import PostItem from '@/vue/Thread/PostItem/PostItem.vue'
 import { FButton, FCheckbox, FInput, FInputGroupLabel } from '@custom'
 import { MoneyCollectOutlined as Hongbao, StopOutlined as Mute, AudioOutlined as Audio } from '@vicons/antd'
-import { Code24Regular as Code, DrawShape24Regular as Draw, Eraser24Regular as Earser } from '@vicons/fluent'
-import { DiceOutline as Dice, EllipsisHorizontal as Dropdown, GameControllerOutline as Game, ArrowUndoOutline as Undo } from '@vicons/ionicons5'
+import { Code24Regular as Code, DrawShape24Regular as Draw, Eraser24Regular as Eraser } from '@vicons/fluent'
+import { DiceOutline as Dice, GameControllerOutline as Game, ArrowUndoOutline as Undo } from '@vicons/ionicons5'
 import { useStorage } from '@vueuse/core'
 import { getScopedLocalStorage } from '@/js/androidAuth'
-import { NDivider, NDropdown, NFlex, NIcon, NInput, NInputGroup, NPopover, NCard, useThemeVars } from 'naive-ui'
+import { NDropdown, NFlex, NIcon, NInput, NInputGroup, NPopover, NCard, useThemeVars } from 'naive-ui'
 import { computed, h, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import ThreadSchedulePicker from './ThreadSchedulePicker.vue'
 import { isThreadScheduleDateValid, threadScheduleLabel } from '@/js/func/threadSchedule'
 import AndroidImageUpload from './AndroidImageUpload.vue'
 import BattleModal from './BattleModal.vue'
+import BBCodeToolbar from './BBCodeToolbar.vue'
 import CodeModal from './CodeModal.vue'
 import DrawerModal from './DrawerModal.vue'
 import EmojiTab from './EmojiTab.vue'
@@ -200,6 +152,7 @@ const DrawerModalCom = ref<InstanceType<typeof DrawerModal> | null>(null)
 //组件props
 interface Props {
     mode: 'post' | 'thread' | 'edit_thread',
+    firstPostVersion?: 0 | 2 | 3,
     initialValue?: { nickname: string, title: string, content: string },
     disabled: boolean,//可否输入（有时候需要禁止输入？）
     handling: boolean,//是否正在提交的状态
@@ -265,6 +218,9 @@ function resetInput() {
     postWithAdmin.value = false
 }
 
+const contentVersion = computed<0 | 2 | 3>(() => props.mode === 'post' ? 2 : props.firstPostVersion ?? 0)
+const useBBCode = computed(() => contentVersion.value !== 0)
+
 //实时预览用的虚拟postData
 const postDataForPreview = computed(() => ({
     id: 0,
@@ -277,6 +233,7 @@ const postDataForPreview = computed(() => ({
     random_head: 1,
     created_by_admin: 0, //0=一般用户 1=管理员发布，2=系统发布
     content: contentInput.value,
+    content_version: contentVersion.value,
     nickname: nicknameInput.value,
     is_your_post: true,
     hongbao_data: null
@@ -288,6 +245,11 @@ const nicknameInputStyle = computed(() => {
 })
 
 //“功能”选项下拉框
+const scopedStorage = getScopedLocalStorage()
+const noImageMode = useStorage('no_image_mode', false, scopedStorage)
+const noEmojiMode = useStorage('no_emoji_mode', false, scopedStorage)
+const noCustomEmojiMode = useStorage('no_custom_emoji_mode', false, scopedStorage)
+const useUrlMode = useStorage('use_url_mode', false, scopedStorage)
 const showPreview = ref<boolean>(false) //实时预览
 const emojiAutoHide = useStorage<boolean>('emoji_auto_hide', false, getScopedLocalStorage()) //表情包自动收起
 function renderFuncOptions() {
@@ -330,21 +292,20 @@ const funcOptions = [
         render: renderFuncOptions,
     },
 ]
-//部分不常用图标按钮的下拉菜单
-const IconOptions = [
-    { label: '涂鸦板', key: 'draw', icon: renderIcon(Draw, { size: '1.5rem' }) },
-    { label: '屏蔽词', key: 'mute', icon: renderIcon(Mute, { size: '1.5rem' }) },
-]
-function dropdownSelect(name: 'draw' | 'mute') {
-    switch (name) {
-        case 'mute':
-            PingbiciModalCom.value?.show()
-            break;
-        case 'draw':
-            DrawerModalCom.value?.show()
-            break;
-    }
-}
+const iconActions = computed(() => [
+    ...(props.mode === 'post' ? [
+        { label: '发红包', icon: Hongbao, open: () => HongbaoModalCom.value?.show() },
+        { label: '大乱斗', icon: Game, open: () => BattleModalCom.value?.show() },
+        { label: 'Roll点', icon: Dice, open: () => RollModalCom.value?.show() },
+    ] : []),
+    { label: '涂鸦板', icon: Draw, open: () => DrawerModalCom.value?.show() },
+    { label: '屏蔽词', icon: Mute, open: () => PingbiciModalCom.value?.show() },
+    ...(!useBBCode.value ? [
+        { label: '快捷代码', icon: Code, open: () => CodeModalCom.value?.show() },
+        { label: '撤销', icon: Undo, open: contentInputRevoke },
+        { label: '清空', icon: Eraser, open: clearContent },
+    ] : []),
+])
 
 //监控管理员自动设置昵称
 watch(postWithAdmin, (value) => nicknameInput.value = value ? '管理员' : '= =')
@@ -369,12 +330,20 @@ function rememberContentSelectionAfterInput() {
         }
     })
 }
-function insertTextAtCursorAndLog(text: string) {
+const selectedText = computed(() => contentInput.value.slice(lastContentSelection.value.start, lastContentSelection.value.end))
+
+function wrapSelection(tag: string, value?: string) {
+    const open = value ? `[${tag}=${value}]` : `[${tag}]`
+    const close = `[/${tag}]`
+    insertTextAtCursorAndLog(open + selectedText.value + close, selectedText.value ? 0 : close.length)
+}
+
+function insertTextAtCursorAndLog(text: string, caretFromEnd = 0) {
     const contentInputTextarea = document.getElementById('content-input') as HTMLTextAreaElement
     const currentValue = contentInput.value
     const start = Math.min(lastContentSelection.value.start, currentValue.length)
     const end = Math.min(Math.max(lastContentSelection.value.end, start), currentValue.length)
-    const caretPosition = start + text.length
+    const caretPosition = start + text.length - caretFromEnd
     contentInput.value = currentValue.substring(0, start) + text + currentValue.substring(end)
     lastContentSelection.value = { start: caretPosition, end: caretPosition }
     contentInputChange()//记录一次输入历史
@@ -409,18 +378,18 @@ function contentInputChange() {
 
 //响应子组件的emojiAppend事件
 function emojiAppend(emojiSrc: string, isMyEmoji: boolean) {
+    if (useBBCode.value) {
+        const tag = isMyEmoji ? 'customemoji' : 'emoji'
+        insertTextAtCursorAndLog(`[${tag}]${emojiSrc}[/${tag}]`)
+        return
+    }
     const className = isMyEmoji ? 'custom-emoji-img' : 'emoji-img'
     insertTextAtCursorAndLog(`<img src='${emojiSrc}' class='${className}'>`)
 }
 
-//响应子组件的insertCode事件
-function insertCodeHandle(code: string) {
-    insertTextAtCursorAndLog(code)
-}
-
 //响应子组件的insertImage事件
 function insertImageHandle(imgSrc: string) {
-    insertTextAtCursorAndLog(`<img src='${imgSrc}' />`)
+    insertTextAtCursorAndLog(useBBCode.value ? `[img]${imgSrc}[/img]` : `<img src='${imgSrc}' />`)
 }
 
 //响应来自父组件的“回复引用”事件
@@ -536,6 +505,22 @@ defineExpose({ quoteHandle, isTyping, resetInput })
 </script>
 
 <style scoped>
+.upload-inline { display: contents; }
+.thread-upload-row {
+    display: flex;
+    flex-basis: 100%;
+    justify-content: space-between;
+    align-items: center;
+}
+.thread-upload-row :deep(.n-upload) { width: auto; }
+.post-action {
+    display: flex;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
 .recording-input-icon { cursor: pointer; }
 .recording-input-icon[aria-disabled="true"] { opacity: 0.4; cursor: default; }
 .recording-attachment-link { color: v-bind('themeVars.primaryColor'); cursor: pointer; }

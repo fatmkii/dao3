@@ -4,11 +4,12 @@ import { useCommonStore } from '@/stores/common'
 import type { FirstPostContext, FirstPostRevision } from '@/api/methods/editThread'
 import PostFrame from '@/vue/Components/Post/PostFrame.vue'
 import PostContent from '@/vue/Components/Post/PostContent.vue'
-import { formatPostContent } from '@/vue/Components/Post/formatPostContent'
+import { useStorage } from '@vueuse/core'
+import { getScopedLocalStorage } from '@/js/androidAuth'
 
 const props = defineProps<{ revision: FirstPostRevision; context: FirstPostContext }>()
 const commonStore = useCommonStore()
-const html = computed(() => formatPostContent(props.revision.content))
+const noImageMode = useStorage('no_image_mode', false, getScopedLocalStorage())
 const bodyStyle = computed(() => ({
     marginTop: commonStore.userCustom.postInnerMargin + 'px',
     lineHeight: commonStore.userCustom.lineHeightPost + 'px',
@@ -21,7 +22,10 @@ const bodyStyle = computed(() => ({
         <template #header>
             <span v-if="revision.is_current">当前版本</span>
         </template>
-        <div class="post-content" :style="bodyStyle"><PostContent :html="html" /></div>
+        <div class="post-content" :style="bodyStyle">
+            <PostContent :content="revision.content" :options="{ disableStyles: true, noImageMode }"
+                :format="context.first_post.content_version === 2 ? 'bbcode' : context.first_post.content_version === 3 ? 'mixed' : 'first'" />
+        </div>
         <template #footer>
             <span class="post-footer-text">№{{ revision.version }}</span>
             <span class="post-nick-name">{{ context.first_post.nickname }} {{ commonStore.isOctober ? '🇨🇳' : '' }}</span>

@@ -18,7 +18,7 @@
 import { useCommonStore, type imgHostWebType } from '@/stores/common'
 import { FButton } from '@custom'
 import { NUpload, type UploadCustomRequestOptions } from 'naive-ui'
-import { onMounted, onUnmounted, ref, computed } from 'vue'
+import { onActivated, onDeactivated, onMounted, onUnmounted, ref, computed } from 'vue'
 import { uploadImagePoster, type uploadImageParams, type uploadImageToPublicParams, uploadImageToPublicPoster, URUSAI_MAX_FILE_SIZE, uploadImageToUrusaiPoster } from '@/api/methods/common'
 import { useUserStore } from '@/stores/user'
 
@@ -31,7 +31,8 @@ const NUploadCom = ref<InstanceType<typeof NUpload> | null>(null)
 interface Props {
     userIsLocked: boolean,
     forumId: number,
-    threadId: number
+    threadId: number,
+    bbcode: boolean
 }
 const props = withDefaults(defineProps<Props>(), {
 })
@@ -109,7 +110,7 @@ function setImguploadPlugin(station: imgHostWebType) {
         pup.setAttribute("data-mode", "manual");
         pup.setAttribute("src", "https://imgbb.com/upload.js");
         pup.setAttribute("data-url", "https://imgbb.com/upload");
-        pup.setAttribute("data-auto-insert", "html-embed-medium");
+        pup.setAttribute("data-auto-insert", props.bbcode ? "bbcode-embed-medium" : "html-embed-medium");
         button?.setAttribute("data-imgbb-trigger", "")
     }
     if (station == 'freeimage') {
@@ -117,10 +118,11 @@ function setImguploadPlugin(station: imgHostWebType) {
         pup.setAttribute("data-mode", "manual");
         pup.setAttribute("src", "https://freeimage.host/sdk/pup.js");
         pup.setAttribute("data-url", "https://freeimage.host/upload");
-        pup.setAttribute("data-auto-insert", "html-embed-medium");
+        pup.setAttribute("data-auto-insert", props.bbcode ? "bbcode-embed-medium" : "html-embed-medium");
         button?.setAttribute("data-chevereto-pup-trigger", "")
     }
     body.appendChild(pup);
+    return pup
 }
 
 //免费图床配置（类型2的，使用不知道什么框架的）
@@ -174,20 +176,17 @@ const imgHostType2Request = async ({ file }: UploadCustomRequestOptions) => {
     }
 }
 
-//删除旧的脚本，避免重复加载
-function removeImguploadPlugin() {
-    const pupOld = document.getElementById("image-upload-js");
-    pupOld?.remove()
-}
-
+// KeepAlive 缓存的编辑器各自持有脚本，页面只保留当前输入格式的配置。
+let plugin: HTMLScriptElement | undefined
 onMounted(() => {
     if (imgHostList1.includes(commonStore.userCustom.imgHostWeb)) {
-        setImguploadPlugin(commonStore.userCustom.imgHostWeb)
+        plugin = setImguploadPlugin(commonStore.userCustom.imgHostWeb)
     }
 })
-
-onUnmounted(() => {
-    removeImguploadPlugin()
+onActivated(() => {
+    if (plugin && !plugin.isConnected) document.body.appendChild(plugin)
 })
+onDeactivated(() => plugin?.remove())
+onUnmounted(() => plugin?.remove())
 
 </script>

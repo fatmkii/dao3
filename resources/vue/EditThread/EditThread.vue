@@ -107,7 +107,7 @@ onBeforeRouteUpdate(canLeave)
                 请求可能已经成功。请重试本次修改以确认结果，不会再次扣费。
                 <f-button :loading="handling" @click="submit">重试本次修改</f-button>
             </n-alert>
-            <PostInput :key="threadId" mode="edit_thread" :forum-id="context.forum_data.id" :thread-id="threadId"
+            <PostInput :key="threadId" mode="edit_thread" :first-post-version="context.first_post.content_version" :forum-id="context.forum_data.id" :thread-id="threadId"
                 :random-heads-group="context.thread_data.random_heads_group" :handling="handling"
                 :disabled="handling || uncertain"
                 :initial-value="{ nickname: context.first_post.nickname, title: context.thread_data.title, content: context.first_post.content ?? '' }"

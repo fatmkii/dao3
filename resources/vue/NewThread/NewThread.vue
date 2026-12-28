@@ -1,7 +1,14 @@
 <template>
     <n-flex vertical style="margin-top: 8px;">
-        <PostInput ref="postInputCom" mode="thread" :forum-id="forumId" :disabled="false" :handling="newThreadHandling"
-            :random-heads-group="tabNormalInput?.randomHeadsGroup" @content-commit="newThreadHandle" />
+        <PostInput ref="postInputCom" mode="thread" :first-post-version="decorate ? 3 : 2" :forum-id="forumId" :disabled="false" :handling="newThreadHandling"
+            :random-heads-group="tabNormalInput?.randomHeadsGroup" @content-commit="newThreadHandle">
+            <template #decoration>
+                <n-flex align="center" justify="end" :size="6">
+                    <n-checkbox v-model:checked="decorate" title="开启后支持有限 HTML 和 CSS，发布后不可切换">我要装修</n-checkbox>
+                    <n-text depth="3" style="font-size: 12px" aria-live="polite">{{ decorate ? '支持部分HTML代码' : '当前仅BBcode代码' }}</n-text>
+                </n-flex>
+            </template>
+        </PostInput>
 
         <n-tabs type="line" animated :size="commonStore.isMobile ? 'small' : 'medium'" v-model:value="tabValue">
             <n-tab-pane name="常规" tab="常规" display-directive="show">
@@ -55,7 +62,7 @@ import { useForumsStore } from '@/stores/forums'
 import { useUserStore } from '@/stores/user'
 import type { contentCommit } from '@/vue/Components/PostInput/PostInput.vue'
 import PostInput from '@/vue/Components/PostInput/PostInput.vue'
-import { NCheckbox, NEllipsis, NFlex, NTabPane, NTabs, NTag } from 'naive-ui'
+import { NCheckbox, NEllipsis, NFlex, NTabPane, NTabs, NTag, NText } from 'naive-ui'
 import { computed, onActivated, onDeactivated, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { TabCommon, TabCrowd, TabGamble, TabHongbao, TabVote, type threadType } from './'
@@ -65,6 +72,7 @@ const userStore = useUserStore()
 const commonStore = useCommonStore()
 const forumsStore = useForumsStore()
 const router = useRouter()
+const decorate = ref(false)
 const tabValue = ref<string>()//功能选项tabs
 const threadTypeSeleted = ref<threadType>('normal')
 const postInputCom = ref<InstanceType<typeof PostInput> | null>(null)//输入框组件的ref
@@ -113,6 +121,7 @@ function newThreadHandle(content: contentCommit, resolve: (value: any) => void) 
         forum_id: props.forumId,
         title: content.titleInput,
         content: content.contentInput,
+        content_version: decorate.value ? 3 : 2,
         nickname: content.nicknameInput,
         subtitle: tabNormalInput.value!.subtitle,
         thread_type: threadTypeSeleted.value,
@@ -184,6 +193,7 @@ function newThreadHandle(content: contentCommit, resolve: (value: any) => void) 
     }
     newThreadHandling = true
     newThreadPoster(params).then((event) => { //因为这里要resolve，所以用.then()处理
+        decorate.value = false
         resolve('success')
         newThreadHandling = false
         showDialog(
@@ -197,6 +207,7 @@ function newThreadHandle(content: contentCommit, resolve: (value: any) => void) 
 
 //因为做了KeepAlive，失活前要手动复位内容
 onDeactivated(() => {
+    decorate.value = false
     threadTypeSeleted.value = 'normal'
     postInputCom.value?.resetInput()
 })

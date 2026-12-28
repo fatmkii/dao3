@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Common\PostContent;
 use App\Common\BattleChara;
 use App\Common\Medals;
 use App\Http\Controllers\Controller;
@@ -359,10 +360,9 @@ class UserController extends Controller
             // $thread->save();
             // $post->save();
 
-            $post_content = "<span class='quote-content'>" .
-                $request->post_floor_message .
-                '</span><br>我为你打赏了' . $request->coin .
-                '块奥利奥<br>——' . $request->content;
+            $post_content = '[quote]' . PostContent::escape($request->post_floor_message) .
+                "[/quote]\n我为你打赏了" . $request->coin .
+                "块奥利奥\n——" . PostContent::escape($request->content);
 
             $post = Post::create([
                 'created_binggan' => $user->binggan,

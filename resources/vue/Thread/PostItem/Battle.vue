@@ -3,12 +3,15 @@
         <n-spin :show="battleDataLoading || battleDataFetching">
             <n-flex vertical size="small" v-if="battleData !== undefined">
                 <!-- 大乱斗的语句 -->
-                <n-flex v-for="battleMessage in battleMessageStyled" :align="'center'" :wrap="false"
+                <n-flex v-for="(battleMessage, index) in battleData.battle_messages" :align="'center'" :wrap="false"
                     :style="messageStyle[battleMessage.message_type]">
-                    <img class="emoji-img" :src="battleMessage.chara_url">
-                    <span v-html="battleMessage.message" v-if="battleMessage.message_type !== 0">
+                    <img class="emoji-img" :src="safeUrl(battleMessage.chara_url ?? '')">
+                    <n-tag v-if="battleMessage.message_type === 0" round>{{ battleMessage.message }}</n-tag>
+                    <span v-else-if="index === 0">
+                        <span v-for="(part, i) in battleMessage.message.split(/(\d+(?:,\d+)*)/g)" :key="i"
+                            :class="i % 2 ? numberClass(part) : undefined">{{ part }}</span>
                     </span>
-                    <n-tag v-else round> {{ battleMessage.message }}</n-tag>
+                    <span v-else>{{ battleMessage.message }}</span>
                 </n-flex>
                 <!-- 提示信息 -->
                 <n-flex :style="messageStyle[0]">
@@ -39,7 +42,7 @@ import { useForumsStore } from '@/stores/forums'
 import { useUserStore } from '@/stores/user'
 import { FButton, FInputGroupLabel } from '@/vue/Custom'
 import { invalidateCache, useFetcher, useRequest } from 'alova'
-import { match } from 'assert'
+import { safeUrl } from '@/vue/Components/Post/postMarkup'
 import { NCard, NFlex, NInputGroup, NSelect, NSpin, NTag, NText, useThemeVars } from 'naive-ui'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -66,34 +69,10 @@ const messageStyle = [
     { 'flex-direction': 'row-reverse', 'justify-content': 'end' },
 ]
 
-//处理一下BattleMessage，为数字加上颜色
-const battleMessageStyled = computed(() => {
-    return battleData.value.battle_messages.map((item, index) => {
-        //仅对第一条信息进行操作(这里仍然用map，方便日后其他处理)
-        if (index === 0) {
-            return {
-                ...item,
-                message: item.message.replace(/\d+(,\d+)*/g,
-                    (match) => {
-                        const num = +match.replace(/,/g, ''); //转化为数值
-                        if (num >= 10000) {
-                            //大于等于10000设置为红色（主题皮肤中的错误色）
-                            return `<span class="big-number-2">${match}</span>`
-                        }
-                        if (num >= 1000) {
-                            //大于等于1000设置为黄色（主题皮肤中的警告色）
-                            return `<span class="big-number-1">${match}</span>`
-                        }
-                        //其余直接返回
-                        return match
-                    }
-                )
-            }
-        } else {
-            return item
-        }
-    })
-})
+function numberClass(text: string) {
+    const num = Number(text.replace(/,/g, ''))
+    return num >= 10000 ? 'big-number-2' : num >= 1000 ? 'big-number-1' : undefined
+}
 
 //Nselect选项
 const charaOptions = computed(() => {

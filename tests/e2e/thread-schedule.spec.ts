@@ -50,11 +50,56 @@ test('select, change, cancel and submit a date', async ({ page }) => {
     await page.getByRole('button', { name: '预约发送', exact: true }).click();
     await dates(page).getByText('7', { exact: true }).click();
     await page.getByPlaceholder('正文内容', { exact: true }).fill('预约正文');
+    await page.getByPlaceholder('正文内容', { exact: true }).selectText();
+    await page.getByRole('button', { name: 'B', exact: true }).click();
     await page.getByPlaceholder('标题内容', { exact: true }).fill('预约主题');
     const request = page.waitForRequest('**/api/threads/create');
     await page.getByRole('button', { name: '提交', exact: true }).click();
-    expect((await request).postDataJSON()).toMatchObject({ is_delay: true, scheduled_date: '2026-11-07' });
+    expect((await request).postDataJSON()).toMatchObject({
+        content_version: 2, content: '[b]预约正文[/b]', is_delay: true, scheduled_date: '2026-11-07',
+    });
     await expect(page.getByRole('button', { name: '预约发送', exact: true })).toBeVisible();
+});
+
+test('decoration is opt-in and changes preview and submission together', async ({ page }) => {
+    await openComposer(page, '2026-11-02T08:00:00+08:00');
+    const toggle = page.getByText('我要装修', { exact: true });
+    await expect(page.getByRole('button', { name: /涂鸦板|屏蔽词/ })).toHaveCount(0);
+    const hint = page.getByText('当前仅BBcode代码', { exact: true });
+    await expect(hint).toBeVisible();
+    const upload = await page.getByRole('button', { name: '上传图片' }).boundingBox();
+    const box = await toggle.boundingBox();
+    const submit = await page.getByRole('button', { name: '提交', exact: true }).boundingBox();
+    expect(box!.y).toBeGreaterThanOrEqual(upload!.y);
+    expect(box!.y).toBeLessThan(upload!.y + upload!.height);
+    expect(box!.y + box!.height).toBeLessThan(submit!.y);
+    const label = await hint.boundingBox();
+    expect(label!.x).toBeGreaterThan(box!.x + box!.width);
+    expect(Math.abs(label!.x + label!.width - submit!.x - submit!.width)).toBeLessThan(10);
+    await page.getByPlaceholder('标题内容').fill('装修');
+    const source = '<style>.demo{color:#123456}</style><div class="demo">[b]文字[/b]</div>';
+    await page.getByPlaceholder('正文内容').fill(source);
+    await page.getByRole('button', { name: '功能', exact: true }).hover();
+    await page.getByText('实时预览', { exact: true }).click();
+    const preview = page.locator('.first-post-preview .post-span');
+    await expect(preview).toContainText('<style>');
+    await expect(preview.locator('b')).toHaveText('文字');
+    await toggle.click();
+    await expect(page.getByText('支持部分HTML代码', { exact: true })).toBeVisible();
+    await expect(preview.locator('b')).toHaveCSS('color', 'rgb(18, 52, 86)');
+    await expect(preview).not.toContainText('<style>');
+    const request = page.waitForRequest('**/api/threads/create');
+    await page.getByRole('button', { name: '提交', exact: true }).click();
+    expect((await request).postDataJSON()).toMatchObject({ content_version: 3, content: source });
+});
+
+test('mobile keeps the decoration hint on the upload row', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openComposer(page, '2026-11-02T08:00:00+08:00');
+    const upload = await page.getByRole('button', { name: '上传图片' }).boundingBox();
+    const hint = await page.getByText('当前仅BBcode代码', { exact: true }).boundingBox();
+    expect(hint!.y).toBeGreaterThanOrEqual(upload!.y);
+    expect(hint!.y + hint!.height).toBeLessThanOrEqual(upload!.y + upload!.height);
 });
 
 test('expired selection preserves the draft and asks for a new date', async ({ page }) => {

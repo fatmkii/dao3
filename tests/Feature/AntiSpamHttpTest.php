@@ -145,6 +145,7 @@ class AntiSpamHttpTest extends TestCase
             'forum_id' => $forum->id,
             'thread_id' => $thread->id,
             'content' => '测试回帖内容',
+            'content_version' => 2,
         ]);
 
         $response->assertOk()->assertJson(['code' => ResponseCode::SUCCESS]);
@@ -165,6 +166,7 @@ class AntiSpamHttpTest extends TestCase
             'forum_id' => $forum->id,
             'thread_id' => $thread->id,
             'content' => '人工回复测试',
+            'content_version' => 2,
         ];
 
         $this->postJson('/api/posts/create', $params)->assertJson(['code' => ResponseCode::POST_TOO_MANY_MAYBE_ROBOT]);
@@ -330,6 +332,7 @@ class AntiSpamHttpTest extends TestCase
             'forum_id' => $forum->id,
             'thread_id' => $thread->id,
             'content' => '测试回帖内容AAAA',
+            'content_version' => 2,
             'new_post_key' => md5($thread->id . 'test_binggan' . time() . 'true'),
             'timestamp' => time(),
         ]);

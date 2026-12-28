@@ -1,5 +1,5 @@
 <template>
-    <n-flex vertical>
+    <n-flex vertical class="thread-page">
         <template v-if="showThis">
             <!-- 顶部功能按钮就及分页导航 -->
             <n-flex :align="'center'" style="margin-top: 8px;">
@@ -13,7 +13,7 @@
             <n-flex v-if="showSearchInput" :wrap="false">
                 <f-input v-model:value="searchContentInput" :maxlength="100" style="max-width: 400px;"
                     placeholder="搜索回复内容" auto-size @keyup.enter="handleSearch" />
-                <f-button type="primary" @click="handleSearch">搜索</f-button>
+                <f-button class="post-theme-button" type="primary" @click="handleSearch">搜索</f-button>
                 <f-button type="default" @click="handleSearchClear">清空</f-button>
             </n-flex>
             <!-- 大喇叭（top） -->
@@ -48,9 +48,9 @@
                 <PostItem :post-data="postsData[0]" :your-posts-list="yourPostsList"
                     :anti-jingfen="threadData?.anti_jingfen" :forum-id="forumData.id"
                     :no-custom-emoji-mode="noCustomEmojiMode" :no-emoji-mode="noEmojiMode" :no-head-mode="noHeadMode"
-                    :no-image-mode="noImageMode" :no-video-mode="noVideoMode" :use-url-mode="useUrlMode"
+                    :no-decoration="noDecoration" :no-image-mode="noImageMode" :no-video-mode="noVideoMode" :use-url-mode="useUrlMode"
                     :random-head-group-index="threadData.random_heads_group" :super-admin-mode="superAdminMode"
-                    :no-mention-mode="noMentionMode" @show-reward-modal="RewardModalCom?.show"
+                    :admin-mode="adminMode" :no-mention-mode="noMentionMode" @show-reward-modal="RewardModalCom?.show"
                     @show-accuse-modal="AccuseCreateModalCom?.show" :no-hongbao-pic-mode="noHongbaoPicMode"
                     @quote-click="postInputCom?.quoteHandle" @refresh-posts-list="handleFetchPostsList(false)"
                     @refresh-hongbao="refreshHongbaoPost" @admin-handle="AdminActionModalCom?.show" />
@@ -71,7 +71,7 @@
                 <PostItem v-for="postData in postsData.slice(1)" :key="postData.id" :post-data="postData"
                     :your-posts-list="yourPostsList" :anti-jingfen="threadData?.anti_jingfen" :forum-id="forumData.id"
                     :no-custom-emoji-mode="noCustomEmojiMode" :no-emoji-mode="noEmojiMode" :no-head-mode="noHeadMode"
-                    :no-image-mode="noImageMode" :no-video-mode="noVideoMode" :use-url-mode="useUrlMode"
+                    :no-decoration="noDecoration" :no-image-mode="noImageMode" :no-video-mode="noVideoMode" :use-url-mode="useUrlMode"
                     :random-head-group-index="threadData.random_heads_group" :super-admin-mode="superAdminMode"
                     :admin-mode="adminMode" :no-mention-mode="noMentionMode" @show-reward-modal="RewardModalCom?.show"
                     @show-accuse-modal="AccuseCreateModalCom?.show" :no-hongbao-pic-mode="noHongbaoPicMode"
@@ -81,7 +81,7 @@
 
             <!-- 自动涮锅和分页导航 -->
             <n-flex :align="'center'" style="margin-top: 8px;">
-                <f-button type="primary" :loading="postsListFetching" :disabled="postsListFetching"
+                <f-button class="post-theme-button" type="primary" :loading="postsListFetching" :disabled="postsListFetching"
                     @click="handleFetchPostsList(true)">刷新</f-button>
                 <n-switch :value="postListeningReady" :loading="postListeningStarting"
                     :disabled="!isLastPage || postListenShowNextPage" @update:value="handlePostListeningToggle">
@@ -307,6 +307,7 @@ const nissinTTL = computed(() => {
 //屏蔽选项下拉框
 const superAdminMode = ref<boolean>(false) //超级管理员模式
 const adminMode = ref<boolean>(false) //管理员模式（暂时只有屏蔽代码功能）
+const noDecoration = useStorage('no_decoration', false, scopedStorage)
 const noVideoMode = useStorage<boolean>('no_video_mode', false, scopedStorage) //音频视频
 const noImageMode = useStorage<boolean>('no_image_mode', false, scopedStorage)//图片
 const noEmojiMode = useStorage<boolean>('no_emoji_mode', false, scopedStorage)//一般表情包
@@ -323,6 +324,7 @@ const noPailouMode = useStorage<boolean>('no_pailou_mode', false, scopedStorage)
 
 const refList = computed(() => {
     const checkboxArray = [//用于批量生成checkbox
+        { ref: noDecoration, label: '关闭装修' },
         { ref: noVideoMode, label: '音频视频' },
         { ref: noImageMode, label: '图片' },
         { ref: noEmojiMode, label: '一般表情包' },
@@ -656,10 +658,10 @@ const postsData = computed(() => {
                 return false;
             }
         }
-        if (noPailouMode.value === true && !post.is_your_post) {
+        if (noPailouMode.value === true && post.floor !== 0 && !post.is_your_post) {
             //无内容排楼的屏蔽条件
-            const reg = /^<span(.*?)<\/span>$/s
-            if (reg.test(post.content)) return false
+            if (post.content_version === 0 && /^<span(.*?)<\/span>$/s.test(post.content)) return false
+            if (post.content_version === 2 && /^\[quote\](?:(?!\[\/quote\]).)*\[\/quote\]$/is.test(post.content.trim())) return false
         }
         if (userStore.userData?.binggan.use_pingbici
             && commonStore.userCustom.hidePingbiciFloor //如果选择了“完全隐藏楼层”，则这里直接过滤回复数据
@@ -1024,6 +1026,7 @@ function newPostHandle(content: contentCommit, resolve: (value: any) => void) {
         forum_id: forumData.value.id,
         thread_id: threadData.value.id,
         content: content.contentInput,
+        content_version: 2,
         recording_id: content.recordingId,
         nickname: content.nicknameInput,
         post_with_admin: content.postWithAdmin,

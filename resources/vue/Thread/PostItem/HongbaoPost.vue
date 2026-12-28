@@ -44,6 +44,7 @@
 <script setup lang="ts">
 import { hongbaoPostStorePoster, type hongbaoPostStoreParams } from '@/api/methods/hongbao'
 import { hongbaoPostData } from '@/api/methods/posts'
+import { escapeBBCode } from '@/vue/Components/Post/bbcode'
 import getNewPostKey from '@/js/func/getNewPostKey'
 import { useCommonStore } from '@/stores/common'
 import { useUserStore } from '@/stores/user'
@@ -140,7 +141,8 @@ function hongbaoStoreHandle(event?: MouseEvent | KeyboardEvent) {
         binggan: userStore.binggan!,
         forum_id: props.forumId,
         thread_id: props.threadId,
-        content: '--红包口令: ' + keywordInput.value,
+        content_version: 2,
+        content: '--红包口令: ' + escapeBBCode(keywordInput.value),
         nickname: '= =',
         post_with_admin: false,
         new_post_key: newPostKey,

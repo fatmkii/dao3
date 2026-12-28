@@ -123,8 +123,12 @@ function scrollHandle(to: 'up' | 'down') {
         display: inline-flex;
         padding: 0;
         border: 0;
-        background: transparent;
+        background: transparent center / contain no-repeat;
         cursor: pointer;
+
+        &[data-custom-icon] > .n-icon {
+            visibility: hidden;
+        }
     }
 
     &.right {

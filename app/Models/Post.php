@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Common\PostContent;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use App\Models\ModelWithSuffix;
 use App\Models\Thread;
@@ -43,7 +44,7 @@ class Post extends ModelWithSuffix
         'recording_data',
     ];
 
-    protected $casts = [];
+    protected $casts = ['content_version' => 'integer'];
 
     protected $guarded = [];
 
@@ -61,6 +62,7 @@ class Post extends ModelWithSuffix
         //post需求的属性和其默认值
         $attrs_default = [
             'random_head' =>  random_int(0, 39),
+            'content_version' => ($array['floor'] ?? null) === 0 ? PostContent::HTML : PostContent::BBCODE,
         ];
 
         $post = new Post;

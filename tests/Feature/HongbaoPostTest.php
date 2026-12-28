@@ -61,7 +61,7 @@ class HongbaoPostTest extends TestCase
         $this->assertDatabaseHas('hongbao_post', ['id' => $packet->id, 'num_remains' => 0, 'olo_remains' => 0]);
         $this->assertSoftDeleted($packet);
         $this->assertDatabaseHas('posts_1', [
-            'created_binggan' => $reader->binggan, 'content' => '--红包口令: （暗号红包已隐藏口令）',
+            'created_binggan' => $reader->binggan, 'content_version' => 2, 'content' => '--红包口令: （暗号红包已隐藏口令）',
         ]);
         $this->assertDatabaseCount('posts_1', 4);
         Queue::assertPushed(ProcessIncomeStatement::class, 3);
@@ -160,7 +160,7 @@ class HongbaoPostTest extends TestCase
 
         return $this->postJson('/api/hongbao_post/store', [
             'binggan' => $reader->binggan, 'forum_id' => $this->thread->forum_id, 'thread_id' => $this->thread->id,
-            'content' => '--红包口令: '.$keyword, 'hongbao_post_id' => $packet->id, 'hongbao_key_word' => $keyword,
+            'content_version' => 2, 'content' => '--红包口令: '.$keyword, 'hongbao_post_id' => $packet->id, 'hongbao_key_word' => $keyword,
         ]);
     }
 }

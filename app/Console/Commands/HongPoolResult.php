@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Common\PostContent;
 use App\Models\Post;
 use App\Models\User;
 use Carbon\Carbon;
@@ -86,7 +87,7 @@ class HongPoolResult extends Command
         }
         $this->info("开始发放奖励回复");
 
-        $message_format = "<span class='quote_content'>%s <br> №%s 祝福池系统  %s </span> <br> %s 共有%d个olo！";
+        $message_format = "[quote]%s\n№%s 祝福池系统  %s[/quote]\n%s 共有%d个olo！";
 
         foreach ($rank_2 as $key => $pool_id) {
             //处理二等奖
@@ -94,7 +95,7 @@ class HongPoolResult extends Command
             $hongbao_pool = DB::table('hongbao_pool')->find($pool_id->id);
             $post = Post::suffix(intval($thread_id / 10000))->find($hongbao_pool->post_id);
             $olo = ceil($olo_total * 0.01);
-            $message = sprintf($message_format, $post->content, $hongbao_pool->floor, Carbon::parse($post->created_at)->toDateTimeString(), '感谢你的祝福~！恭喜获得二等奖，祝福池的1%', $olo);
+            $message = sprintf($message_format, PostContent::escape($post->content), $hongbao_pool->floor, Carbon::parse($post->created_at)->toDateTimeString(), '感谢你的祝福~！恭喜获得二等奖，祝福池的1%', $olo);
 
             $this->info('二等奖用户:' . $user->binggan);
             Log::channel('temp_log')->info('二等奖用户:', [$user->binggan]);
@@ -142,7 +143,7 @@ class HongPoolResult extends Command
             $hongbao_pool = DB::table('hongbao_pool')->find($pool_id->id);
             $post = Post::suffix(intval($thread_id / 10000))->find($hongbao_pool->post_id);
             $olo = ceil($olo_total * 0.1);
-            $message = sprintf($message_format, $post->content, $hongbao_pool->floor, Carbon::parse($post->created_at)->toDateTimeString(), '感谢你的祝福~！恭喜获得一等奖，祝福池的10%', $olo);
+            $message = sprintf($message_format, PostContent::escape($post->content), $hongbao_pool->floor, Carbon::parse($post->created_at)->toDateTimeString(), '感谢你的祝福~！恭喜获得一等奖，祝福池的10%', $olo);
 
             $this->info('一等奖用户:' . $user->binggan);
             Log::channel('temp_log')->info('一等奖用户:', [$user->binggan]);
@@ -192,7 +193,7 @@ class HongPoolResult extends Command
             $hongbao_pool = DB::table('hongbao_pool')->find($pool_id->id);
             $post = Post::suffix(intval($thread_id / 10000))->find($hongbao_pool->post_id);
             $olo = ceil($olo_total * 0.5);
-            $message = sprintf($message_format, $post->content, $hongbao_pool->floor, Carbon::parse($post->created_at)->toDateTimeString(), '哇喔！恭喜获得唯一至尊超级无敌特等奖！祝福池的50%', $olo);
+            $message = sprintf($message_format, PostContent::escape($post->content), $hongbao_pool->floor, Carbon::parse($post->created_at)->toDateTimeString(), '哇喔！恭喜获得唯一至尊超级无敌特等奖！祝福池的50%', $olo);
 
             $this->info('特等奖用户:' . $user->binggan);
             Log::channel('temp_log')->info('特等奖用户:', [$user->binggan]);
