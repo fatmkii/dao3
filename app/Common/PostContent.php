@@ -13,6 +13,8 @@ final class PostContent
 
     public const BBCODE = 2;
 
+    public const MIXED = 3;
+
     public static function replyVersion(Request $request): int
     {
         $version = $request->input('content_version', self::TEXT);

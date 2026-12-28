@@ -1,3 +1,5 @@
+import { h, type VNodeChild } from 'vue'
+import { renderBBCode } from './bbcode'
 import DOMPurify from 'dompurify'
 import type { PostDisplayOptions } from './formatPostContent'
 import { inlineCss, themeCss } from './postCss'
@@ -39,7 +41,23 @@ function decorateText(root: DocumentFragment, options: PostDisplayOptions) {
     }
 }
 
-export function firstPost(content: string, options: PostDisplayOptions) {
+// 只在净化后的独立文本节点内解析 BBCode，避免把格式写进 HTML 属性或 CSS。
+function mixedChildren(parent: ParentNode, options: PostDisplayOptions, literal = false): VNodeChild[] {
+    const result: VNodeChild[] = []
+    for (const node of parent.childNodes) {
+        if (node instanceof Text) {
+            result.push(literal ? node.data : renderBBCode(node.data, options))
+        } else if (node instanceof HTMLElement) {
+            const tag = node.localName
+            const attrs = Object.fromEntries(Array.from(node.attributes, attr => [attr.name, attr.value]))
+            const children = mixedChildren(node, options, literal || ['a', 'pre', 'code'].includes(tag))
+            result.push(h(tag, attrs, children))
+        }
+    }
+    return result
+}
+
+export function firstPost(content: string, options: PostDisplayOptions, mixed = false) {
     if (!DOMPurify.isSupported) return
     const decorate = !options.disableStyles
     const noImage = !!options.noImageMode
@@ -92,6 +110,7 @@ export function firstPost(content: string, options: PostDisplayOptions) {
             }
         }
     }
+    if (mixed) return { nodes: mixedChildren(root, options), css }
     if (options.useUrlMode || options.mentions?.length) decorateText(root, options)
     const container = document.createElement('template')
     container.content.append(root)

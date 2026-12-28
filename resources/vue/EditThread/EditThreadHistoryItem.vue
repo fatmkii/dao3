@@ -23,7 +23,7 @@ const bodyStyle = computed(() => ({
             <span v-if="revision.is_current">当前版本</span>
         </template>
         <div class="post-content" :style="bodyStyle">
-            <PostContent :content="revision.content" format="first" :options="{ disableStyles: true, noImageMode }" />
+            <PostContent :content="revision.content" :format="context.first_post.content_version === 3 ? 'mixed' : 'first'" :options="{ disableStyles: true, noImageMode }" />
         </div>
         <template #footer>
             <span class="post-footer-text">№{{ revision.version }}</span>

@@ -7,10 +7,12 @@ import type { PostDisplayOptions } from './formatPostContent'
 
 const props = defineProps<{
     content: string
-    format: 'first' | 'legacy' | 'text' | 'bbcode'
+    format: 'first' | 'mixed' | 'legacy' | 'text' | 'bbcode'
     options: PostDisplayOptions
 }>()
-const first = computed(() => props.format === 'first' ? firstPost(props.content, props.options) : undefined)
+const first = computed(() => props.format === 'first' || props.format === 'mixed'
+    ? firstPost(props.content, props.options, props.format === 'mixed') : undefined)
+const Mixed = () => h('span', { class: 'first-post-content' }, first.value?.nodes)
 const Decoration = () => first.value?.css ? h('style', first.value.css) : null
 const Reply = () => renderBBCode(props.content, props.options)
 const emit = defineEmits<{
@@ -41,7 +43,8 @@ function handleClick(event: MouseEvent) {
     <span v-else ref="element" class="post-span" :style="style" @click="handleClick">
         <template v-if="first">
             <Decoration />
-            <span class="first-post-content" v-html="first.html"></span>
+            <Mixed v-if="first.nodes" />
+            <span v-else class="first-post-content" v-html="first.html"></span>
         </template>
         <Reply v-else-if="format === 'bbcode'" />
         <template v-else>{{ content }}</template>

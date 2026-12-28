@@ -91,6 +91,17 @@ class ThreadScheduleTest extends TestCase
         ];
     }
 
+    public function test_mixed_format_is_explicit_and_only_for_first_posts(): void
+    {
+        $this->postJson('/api/threads/create', $this->body(['content_version' => 2]))
+            ->assertJsonValidationErrors('content_version');
+        $response = $this->postJson('/api/threads/create', $this->body(['content_version' => 3, 'is_delay' => false]))
+            ->assertJsonPath('code', 200);
+        $id = $response->json('data.thread_id');
+        $this->getJson("/api/threads/$id/first-post/edit")->assertJsonPath('data.first_post.content_version', 3);
+        $this->getJson("/api/threads/$id/first-post/history")->assertJsonPath('data.first_post.content_version', 3);
+    }
+
     public function test_legacy_requests_and_immediate_posts(): void
     {
         $response = $this->postJson('/api/threads/create', $this->body())->assertJsonPath('code', 200);
@@ -99,6 +110,7 @@ class ThreadScheduleTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('scheduled_date');
         $response = $this->postJson('/api/threads/create', $this->body(['is_delay' => false, 'scheduled_date' => null]))->assertJsonPath('code', 200);
         $thread = Thread::find($response->json('data.thread_id'));
+        $this->assertSame(0, $thread->posts()->where('floor', 0)->firstOrFail()->content_version);
         $this->assertNull($thread->scheduled_at);
         $this->assertFalse($thread->is_delay);
     }

@@ -22,7 +22,7 @@ async function openThread(page: Page, rows: Row[]) {
 test('HTML compatibility, CSP, plain text and BBCode are distinct even for the author', async ({ page }) => {
     const markup = '<b>原文</b><img src="/favicon.ico" onload="document.title=\'unexpected\'">';
     const response = await openThread(page, [
-        { content_version: 0, content: markup + '<a href="javascript:void(0)">链接</a><form></form><svg></svg><iframe></iframe>' },
+        { content_version: 0, content: markup + '[b]保留[/b]<a href="javascript:void(0)">链接</a><form></form><svg></svg><iframe></iframe>' },
         { content_version: 0, content: markup },
         { content_version: 1, content: markup + '[b]文字[/b]' },
         { content_version: 2, content: markup + '[b]文字[/b]' },
@@ -32,6 +32,7 @@ test('HTML compatibility, CSP, plain text and BBCode are distinct even for the a
     expect(policy).toContain("script-src-attr 'none'");
     expect(policy).not.toMatch(/unsafe-(inline|eval)/);
     await expect(page.locator('#f_0 .post-span b')).toHaveText('原文');
+    await expect(page.locator('#f_0 .post-span')).toContainText('[b]保留[/b]');
     await expect(page.locator('#f_0 .post-span :is([onload],a[href],svg,iframe,form)')).toHaveCount(0);
     await expect(page.locator('#f_1 .post-span img[onload]')).toHaveCount(1);
     await page.locator('#f_1 .post-span img').dispatchEvent('load');
@@ -260,4 +261,39 @@ test('blackout hides formatted text until revealed in replies and preview', asyn
     await mask.press('Enter');
     await expect(mask).toHaveCount(0);
     await expect(page.getByText('谜底', { exact: true })).toBeVisible();
+});
+
+test('mixed first posts parse only sanitized text and retain BBCode tools on edit', async ({ page }) => {
+    const content = '<style>.title{color:#123456}</style><div class="title" title="[b]标题[/b]" onclick="bad()">' +
+        '[b]混排[/b][blackout]答案[/blackout]<code>[b]原文[/b]</code></div>';
+    await openThread(page, [
+        { content_version: 3, content },
+        { content_version: 3, content: '<b>错误楼层</b>' },
+    ]);
+    const first = page.locator('#f_0 .post-span');
+    await expect(first.locator('b')).toHaveText('混排');
+    await expect(first.locator('b')).toHaveCSS('color', 'rgb(18, 52, 86)');
+    await expect(first.locator('code')).toHaveText('[b]原文[/b]');
+    await expect(first.locator('div')).toHaveAttribute('title', '[b]标题[/b]');
+    await expect(first.locator('[onclick]')).toHaveCount(0);
+    await first.getByRole('button', { name: '显示涂黑内容' }).click();
+    await expect(first).toContainText('答案');
+    await expect(page.locator('#f_1 .post-span')).toHaveText('<b>错误楼层</b>');
+    await page.route('**/first-post/edit', route => route.fulfill({ json: { code: 200, data: {
+        ...context, first_post: { ...context.first_post, content_version: 3, content },
+    } } }));
+    await page.getByRole('link', { name: '修改', exact: true }).click();
+    await expect(page.getByPlaceholder('正文内容')).toHaveValue(content);
+    await expect(page.getByRole('group', { name: 'BBCode 编辑栏' })).toBeVisible();
+    await page.getByRole('button', { name: '功能', exact: true }).hover();
+    await page.getByText('实时预览', { exact: true }).click();
+    await expect(page.locator('.first-post-preview b')).toHaveText('混排');
+    await page.route('**/first-post/history**', route => route.fulfill({ json: { code: 200, data: {
+        ...context, first_post: { ...context.first_post, content_version: 3 },
+        pagination: { currentPage: 1, lastPage: 1, total: 1 },
+        versions: [{ version: 0, content, version_at: context.thread_data.created_at, is_current: true }],
+    } } }));
+    await page.goto('/edit-thread-history/10001');
+    await expect(page.locator('#revision-0 b')).toHaveText('混排');
+    await expect(page.locator('#revision-0 b')).not.toHaveCSS('color', 'rgb(18, 52, 86)');
 });

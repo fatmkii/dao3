@@ -113,6 +113,7 @@ function newThreadHandle(content: contentCommit, resolve: (value: any) => void) 
         forum_id: props.forumId,
         title: content.titleInput,
         content: content.contentInput,
+        content_version: 3,
         nickname: content.nicknameInput,
         subtitle: tabNormalInput.value!.subtitle,
         thread_type: threadTypeSeleted.value,

@@ -55,7 +55,7 @@
             </n-popover>
         </n-flex>
         <!-- BBCode 编辑栏 -->
-        <BBCodeToolbar v-if="mode === 'post'" :disabled="userIsLocked || disabled"
+        <BBCodeToolbar v-if="useBBCode" :disabled="userIsLocked || disabled"
             @wrap="wrapSelection" @dialog="CodeModalCom?.show($event, selectedText)"
             @undo="contentInputRevoke" @clear="clearContent" />
         <!-- 输入框 -->
@@ -70,7 +70,7 @@
         <n-flex justify="end" :align="'center'">
             <AndroidImageUpload v-if="isAndroidApp" :user-is-locked="userIsLocked" :forum-id="forumId"
                 :thread-id="threadId" @insert-image="insertImageHandle" />
-            <ImageUpload v-else :bbcode="mode === 'post'" :user-is-locked="userIsLocked" :forum-id="forumId" :thread-id="threadId"
+            <ImageUpload v-else :bbcode="useBBCode" :user-is-locked="userIsLocked" :forum-id="forumId" :thread-id="threadId"
                 @insert-image="insertImageHandle" />
             <ThreadSchedulePicker v-if="mode === 'thread'" v-model="scheduledDateInput"
                 :disabled="handling || userIsLocked || disabled" />
@@ -149,6 +149,7 @@ const DrawerModalCom = ref<InstanceType<typeof DrawerModal> | null>(null)
 //组件props
 interface Props {
     mode: 'post' | 'thread' | 'edit_thread',
+    firstPostVersion?: 0 | 3,
     initialValue?: { nickname: string, title: string, content: string },
     disabled: boolean,//可否输入（有时候需要禁止输入？）
     handling: boolean,//是否正在提交的状态
@@ -214,6 +215,8 @@ function resetInput() {
     postWithAdmin.value = false
 }
 
+const useBBCode = computed(() => props.mode !== 'edit_thread' || props.firstPostVersion === 3)
+
 //实时预览用的虚拟postData
 const postDataForPreview = computed(() => ({
     id: 0,
@@ -226,7 +229,7 @@ const postDataForPreview = computed(() => ({
     random_head: 1,
     created_by_admin: 0, //0=一般用户 1=管理员发布，2=系统发布
     content: contentInput.value,
-    content_version: props.mode === 'post' ? 2 as const : 0 as const,
+    content_version: props.mode === 'post' ? 2 as const : useBBCode.value ? 3 as const : 0 as const,
     nickname: nicknameInput.value,
     is_your_post: true,
     hongbao_data: null
@@ -293,7 +296,7 @@ const iconActions = computed(() => [
     ] : []),
     { label: '涂鸦板', icon: Draw, open: () => DrawerModalCom.value?.show() },
     { label: '屏蔽词', icon: Mute, open: () => PingbiciModalCom.value?.show() },
-    ...(props.mode !== 'post' ? [
+    ...(!useBBCode.value ? [
         { label: '快捷代码', icon: Code, open: () => CodeModalCom.value?.show() },
         { label: '撤销', icon: Undo, open: contentInputRevoke },
         { label: '清空', icon: Eraser, open: clearContent },
@@ -371,7 +374,7 @@ function contentInputChange() {
 
 //响应子组件的emojiAppend事件
 function emojiAppend(emojiSrc: string, isMyEmoji: boolean) {
-    if (props.mode === 'post') {
+    if (useBBCode.value) {
         const tag = isMyEmoji ? 'customemoji' : 'emoji'
         insertTextAtCursorAndLog(`[${tag}]${emojiSrc}[/${tag}]`)
         return
@@ -382,7 +385,7 @@ function emojiAppend(emojiSrc: string, isMyEmoji: boolean) {
 
 //响应子组件的insertImage事件
 function insertImageHandle(imgSrc: string) {
-    insertTextAtCursorAndLog(props.mode === 'post' ? `[img]${imgSrc}[/img]` : `<img src='${imgSrc}' />`)
+    insertTextAtCursorAndLog(useBBCode.value ? `[img]${imgSrc}[/img]` : `<img src='${imgSrc}' />`)
 }
 
 //响应来自父组件的“回复引用”事件

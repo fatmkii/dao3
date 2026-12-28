@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Common\PostContent;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -89,6 +90,7 @@ class ThreadController extends Controller
             'title' => 'required|string|max:100',
             'nickname' => 'required|string|max:30',
             'content' => 'required|string|max:100000',
+            'content_version' => 'sometimes|required|integer|in:0,3',
             'anti_jingfen' => 'required|boolean',
             'nissin_time' => 'required|integer',
             'title_color' => 'string|nullable',
@@ -232,6 +234,7 @@ class ThreadController extends Controller
                 'forum_id' => $request->forum_id,
                 'thread_id' => $thread->id,
                 'content' => $request->content,
+                'content_version' => $request->integer('content_version') === PostContent::MIXED ? PostContent::MIXED : PostContent::HTML,
                 'nickname' => $request->nickname,
                 'created_by_admin' => $request->post_with_admin  ? 1 : 0,
                 'created_IP' => $request->ip(),

@@ -316,6 +316,7 @@ watch([() => props.postData.id, () => props.postData.is_deleted, isAdminDeletedP
     deletedPostExpanded.value = false
 })
 const contentFormat = computed(() => {
+    if (props.postData.content_version === 3 && props.postData.floor === 0) return 'mixed'
     if (props.postData.content_version === 2) return 'bbcode'
     if (props.postData.content_version !== 0) return 'text'
     return props.postData.floor === 0 ? 'first' : 'legacy'
@@ -376,7 +377,7 @@ const postContent = computed(() => {//数据处理
     }
 
     //处理折叠音视频模式
-    if (props.noVideoMode && (legacy || contentFormat.value === 'first')) {
+    if (props.noVideoMode && (legacy || contentFormat.value === 'first' || contentFormat.value === 'mixed')) {
         const reg = new RegExp(/<video|<audio|<embed|<iframe/, "g");
         if (reg.test(postContent)) {
             postIsFolded.value = true
