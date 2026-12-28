@@ -112,6 +112,19 @@ class ThreadScheduleTest extends TestCase
         $this->getJson("/api/threads/$id/first-post/history")->assertJsonPath('data.first_post.content_version', 2);
     }
 
+    public function test_cutoff_rejects_legacy_first_posts_and_keeps_both_new_formats(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-31 23:59:59', 'Asia/Shanghai'));
+        $this->postJson('/api/threads/create', $this->body(['content_version' => 0]))->assertJsonPath('code', 200);
+        Carbon::setTestNow(Carbon::parse('2027-01-01 00:00:00', 'Asia/Shanghai'));
+        foreach ([[], ['content_version' => 0], ['content_version' => '0']] as $legacy) {
+            $this->postJson('/api/threads/create', $this->body($legacy))->assertJsonValidationErrors('content_version');
+        }
+        foreach ([2, 3] as $version) {
+            $this->postJson('/api/threads/create', $this->body(['content_version' => $version]))->assertJsonPath('code', 200);
+        }
+    }
+
     public function test_legacy_requests_and_immediate_posts(): void
     {
         $response = $this->postJson('/api/threads/create', $this->body())->assertJsonPath('code', 200);

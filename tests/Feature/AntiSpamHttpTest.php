@@ -238,6 +238,7 @@ class AntiSpamHttpTest extends TestCase
             'forum_id' => 1,
             'title' => '测试主题标题12345',
             'content' => '测试主题内容xxxxx',
+            'content_version' => 2,
             'subtitle' => '[测试]',
             'binggan' => 'test_binggan',
             'new_post_key' => 'test_key',

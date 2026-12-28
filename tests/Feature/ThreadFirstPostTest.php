@@ -84,6 +84,23 @@ class ThreadFirstPostTest extends TestCase
         Bus::assertDispatched(ProcessIncomeStatement::class, fn ($job) => $job->afterCommit === true);
     }
 
+    public function test_legacy_first_post_becomes_read_only_at_cutoff(): void
+    {
+        $this->post->forceFill(['content_version' => 0])->saveQuietly();
+        $this->travelTo(now('Asia/Shanghai')->setDate(2026, 12, 31)->setTime(23, 59, 59));
+        $payload = $this->editBody('B');
+        $this->putJson($this->url(), $payload)->assertJsonPath('code', 200);
+        $this->travel(1)->second();
+        $this->getJson('/api/threads/10001')->assertJsonPath('data.thread_data.can_edit_first_post', false)
+            ->assertJsonPath('data.posts_data.data.0.content_version', 0);
+        $this->getJson($this->url('/history'))->assertJsonPath('data.versions.1.content', 'B');
+        $this->putJson($this->url(), $payload)->assertJsonPath('code', 200);
+        $this->putJson($this->url(), $this->editBody('C') + ['content_version' => 3])
+            ->assertJsonPath('code', ResponseCode::POST_UNAUTHORIZED);
+        $this->assertSame('B', $this->post->fresh()->content);
+        $this->assertSame(2700, $this->author->fresh()->coin);
+    }
+
     public function test_same_content_with_a_new_confirmation_still_charges_and_records(): void
     {
         $this->putJson($this->url(), $this->editBody('A'))->assertJsonPath('data.version', 1);

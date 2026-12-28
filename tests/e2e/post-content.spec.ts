@@ -22,7 +22,7 @@ async function openThread(page: Page, rows: Row[]) {
 test('HTML compatibility, CSP, plain text and BBCode are distinct even for the author', async ({ page }) => {
     const markup = '<b>原文</b><img src="/favicon.ico" onload="document.title=\'unexpected\'">';
     const response = await openThread(page, [
-        { content_version: 0, content: markup + '[b]保留[/b]<a href="javascript:void(0)">链接</a><form></form><svg></svg><iframe></iframe>' },
+        { content_version: 0, content: markup + '[b]保留[/b]<font color="red">旧排版</font>' },
         { content_version: 0, content: markup },
         { content_version: 1, content: markup + '[b]文字[/b]' },
         { content_version: 2, content: markup + '[b]文字[/b]' },
@@ -33,7 +33,9 @@ test('HTML compatibility, CSP, plain text and BBCode are distinct even for the a
     expect(policy).not.toMatch(/unsafe-(inline|eval)/);
     await expect(page.locator('#f_0 .post-span b')).toHaveText('原文');
     await expect(page.locator('#f_0 .post-span')).toContainText('[b]保留[/b]');
-    await expect(page.locator('#f_0 .post-span :is([onload],a[href],svg,iframe,form)')).toHaveCount(0);
+    await expect(page.locator('#f_0 .post-span font')).toHaveText('旧排版');
+    await expect(page.locator('#f_0 .post-span img[onload]')).toHaveCount(1);
+    await page.locator('#f_0 .post-span img').dispatchEvent('load');
     await expect(page.locator('#f_1 .post-span img[onload]')).toHaveCount(1);
     await page.locator('#f_1 .post-span img').dispatchEvent('load');
     await expect(page).not.toHaveTitle('unexpected');
@@ -42,6 +44,10 @@ test('HTML compatibility, CSP, plain text and BBCode are distinct even for the a
     await expect(page.locator('#f_3 .post-span')).toContainText(markup);
     await expect(page.locator('#f_4 .post-span')).toHaveText(markup);
     await expect(page.locator('#f_2 .post-span img,#f_3 .post-span img,#f_4 .post-span img')).toHaveCount(0);
+    await page.getByRole('button', { name: '屏蔽', exact: true }).hover();
+    await page.getByText('关闭装修', { exact: true }).click();
+    await expect(page.locator('#f_0 .post-span font, .post-span [onload]')).toHaveCount(0);
+    await expect(page.locator('#f_0 .post-span')).toContainText('旧排版');
 });
 
 test('limited thread decorations, no-image mode and KeepAlive cleanup', async ({ page }) => {
@@ -60,7 +66,7 @@ test('limited thread decorations, no-image mode and KeepAlive cleanup', async ({
         '<b class="pretty" style="position:fixed;cursor:url(https://decor.test/cursor),auto">装饰</b>' +
         '<img src="https://decor.test/first">';
     await openThread(page, [
-        { content_version: 0, content },
+        { content_version: 3, content },
         { content_version: 2, content: '[img]https://decor.test/photo[/img]' },
     ]);
     await expect(page.locator('#f_0 .post-span b')).toHaveCSS('color', 'rgb(17, 34, 51)');

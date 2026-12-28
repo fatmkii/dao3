@@ -24,7 +24,7 @@ class ThreadFirstPostController extends Controller
     {
         [$thread, $post] = $this->context($request, $threadId);
         if (! ThreadFirstPostRevision::canEdit($thread, $post, $request->user())) {
-            ThreadReadAccess::deny(ResponseCode::POST_UNAUTHORIZED, '只有楼主可以修改未删除的首楼');
+            ThreadReadAccess::deny(ResponseCode::POST_UNAUTHORIZED, '该首楼已停止编辑或你没有修改权限');
         }
 
         return $this->success($this->contextData($thread, $post, $request));
@@ -61,7 +61,7 @@ class ThreadFirstPostController extends Controller
             }
             $this->access->assertReadable($thread, $user);
             if (! ThreadFirstPostRevision::canEdit($thread, $post, $user)) {
-                ThreadReadAccess::deny(ResponseCode::POST_UNAUTHORIZED, '只有楼主可以修改未删除的首楼');
+                ThreadReadAccess::deny(ResponseCode::POST_UNAUTHORIZED, '该首楼已停止编辑或你没有修改权限');
             }
             $version = ThreadFirstPostRevision::where('thread_id', $threadId)
                 ->orderByDesc('version')->lockForUpdate()->value('version');

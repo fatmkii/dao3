@@ -320,7 +320,9 @@ const contentFormat = computed(() => {
     if (props.postData.content_version === 3 && props.postData.floor === 0) return 'mixed'
     if (props.postData.content_version === 2) return 'bbcode'
     if (props.postData.content_version !== 0) return 'text'
-    return props.postData.floor === 0 || props.noDecoration ? 'first' : 'legacy'
+    if (props.noDecoration || props.previewMode) return 'first'
+    if (props.postData.floor === 0 && (props.adminMode || props.superAdminMode)) return 'first'
+    return 'legacy'
 })
 const displayOptions = computed(() => ({
     noImageMode: props.noImageMode,

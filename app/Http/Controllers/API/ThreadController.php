@@ -90,7 +90,9 @@ class ThreadController extends Controller
             'title' => 'required|string|max:100',
             'nickname' => 'required|string|max:30',
             'content' => 'required|string|max:100000',
-            'content_version' => 'sometimes|required|integer|in:0,2,3',
+            'content_version' => PostContent::acceptsLegacyWrites()
+                ? 'sometimes|required|integer|in:0,2,3'
+                : 'required|integer|in:2,3',
             'anti_jingfen' => 'required|boolean',
             'nissin_time' => 'required|integer',
             'title_color' => 'string|nullable',
@@ -102,6 +104,8 @@ class ThreadController extends Controller
             'is_private' => 'boolean|required',
             'can_battle' => 'boolean|required',
             'sub_id' => 'nullable|integer',
+        ], [
+            'content_version.*' => '不支持此首楼格式，请刷新页面或更新客户端后再试。',
         ]);
 
 

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Common\PostContent;
 use Illuminate\Database\Eloquent\Model;
 
 class ThreadFirstPostRevision extends Model
@@ -17,6 +18,7 @@ class ThreadFirstPostRevision extends Model
     public static function canEdit(Thread $thread, ?Post $post, ?User $user): bool
     {
         return $user && $post && $thread->is_deleted == 0 && $post->is_deleted == 0
+            && ($post->content_version !== PostContent::HTML || PostContent::acceptsLegacyWrites())
             && $thread->created_binggan === $user->binggan && $post->created_binggan === $user->binggan;
     }
 
