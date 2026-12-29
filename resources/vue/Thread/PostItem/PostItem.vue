@@ -71,7 +71,7 @@
                     </n-button>
                 </div>
                 <PostContent v-if="!isAdminDeletedPost || deletedPostExpanded" :content="postContent"
-                    :format="contentFormat" :options="displayOptions"
+                    :format="contentFormat" :options="displayOptions" :parsed="parsedContent"
                     :style="postContentStyle" @element-change="postContentDom = $event" @image-click="handleImageClick" />
             </div>
 
@@ -111,7 +111,8 @@ import { myEmojisAddPoster, type myEmojisAddParams } from '@/api/methods/user'
 import PostFrame from '@/vue/Components/Post/PostFrame.vue'
 import PostContent from '@/vue/Components/Post/PostContent.vue'
 import { formatPostContent, linkPostUrls } from '@/vue/Components/Post/formatPostContent'
-import { escapeBBCode } from '@/vue/Components/Post/bbcode'
+import { escapeBBCode, renderBBCode } from '@/vue/Components/Post/bbcode'
+import { firstPost } from '@/vue/Components/Post/firstPost'
 import { renderIcon } from '@/js/func/renderIcon'
 import showDialog from '@/js/func/showDialog'
 import { useCommonStore } from '@/stores/common'
@@ -380,7 +381,7 @@ const postContent = computed(() => {//数据处理
     }
 
     //处理折叠音视频模式
-    if (props.noVideoMode && (legacy || contentFormat.value === 'first' || contentFormat.value === 'mixed')) {
+    if (props.noVideoMode && (legacy || contentFormat.value === 'first')) {
         const reg = new RegExp(/<video|<audio|<embed|<iframe/, "g");
         if (reg.test(postContent)) {
             postIsFolded.value = true
@@ -406,6 +407,25 @@ const postContent = computed(() => {//数据处理
 
     return postContent
 })
+
+const parsedContent = computed(() => {
+    if (contentFormat.value === 'bbcode') return renderBBCode(postContent.value, displayOptions.value)
+    if (contentFormat.value === 'mixed') {
+        const mixed = firstPost(postContent.value, displayOptions.value, true)
+        if (mixed?.nodes) return mixed
+    }
+})
+const mediaFoldMessage = '音视频折叠（点击展开）'
+watch(() => props.noVideoMode && !isAdminDeletedPost.value && parsedContent.value?.hasMedia, hasMedia => {
+    if (contentFormat.value !== 'bbcode' && contentFormat.value !== 'mixed') return
+    if (hasMedia && !postFoldedMessage.value) {
+        postIsFolded.value = true
+        postFoldedMessage.value = mediaFoldMessage
+    } else if (hasMedia === false && postFoldedMessage.value === mediaFoldMessage) {
+        postIsFolded.value = false
+        postFoldedMessage.value = undefined
+    }
+}, { immediate: true })
 
 //点击引用的处理
 const postFooterText = computed<string>(() => {
@@ -556,9 +576,10 @@ function unfoldContent() {
 watch(postContentDom, async (element) => {
     unfoldContent()
     if (!element) return
-    if (props.noVideoMode && !postFoldedMessage.value && element.querySelector('audio')) {
+    if (props.noVideoMode && !postFoldedMessage.value && (contentFormat.value === 'legacy' || contentFormat.value === 'first')
+        && element.querySelector('audio')) {
         postIsFolded.value = true
-        postFoldedMessage.value = '音视频折叠（点击展开）'
+        postFoldedMessage.value = mediaFoldMessage
         return
     }
     await nextTick()

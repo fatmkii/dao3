@@ -42,19 +42,27 @@ function decorateText(root: DocumentFragment, options: PostDisplayOptions) {
 }
 
 // 只在净化后的独立文本节点内解析 BBCode，避免把格式写进 HTML 属性或 CSS。
-function mixedChildren(parent: ParentNode, options: PostDisplayOptions, literal = false): VNodeChild[] {
+function mixedChildren(parent: ParentNode, options: PostDisplayOptions, literal = false): ReturnType<typeof renderBBCode> {
+    let hasMedia = false
     const result: VNodeChild[] = []
     for (const node of parent.childNodes) {
         if (node instanceof Text) {
-            result.push(literal ? node.data : renderBBCode(node.data, options))
+            if (literal) {
+                result.push(node.data)
+                continue
+            }
+            const parsed = renderBBCode(node.data, options)
+            hasMedia ||= parsed.hasMedia
+            result.push(parsed.nodes)
         } else if (node instanceof HTMLElement) {
             const tag = node.localName
             const attrs = Object.fromEntries(Array.from(node.attributes, attr => [attr.name, attr.value]))
             const children = mixedChildren(node, options, literal || ['a', 'pre', 'code'].includes(tag))
-            result.push(h(tag, attrs, children))
+            hasMedia ||= tag === 'audio' || tag === 'video' || children.hasMedia
+            result.push(h(tag, attrs, children.nodes))
         }
     }
-    return result
+    return { nodes: result, hasMedia }
 }
 
 export function firstPost(content: string, options: PostDisplayOptions, mixed = false) {
@@ -110,7 +118,7 @@ export function firstPost(content: string, options: PostDisplayOptions, mixed = 
             }
         }
     }
-    if (mixed) return { nodes: mixedChildren(root, options), css }
+    if (mixed) return { ...mixedChildren(root, options), css }
     if (options.useUrlMode || options.mentions?.length) decorateText(root, options)
     const container = document.createElement('template')
     container.content.append(root)

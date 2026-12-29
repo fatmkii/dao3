@@ -15,7 +15,7 @@ async function openThread(page: Page, rows: Row[]) {
         ...context, posts_data: { currentPage: 1, lastPage: 1, data }, your_post_floors: [0],
     } } }));
     const response = await page.goto('/thread/10001', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('#f_0 .post-span')).toBeVisible();
+    await expect(page.locator('#f_0 .post-span').or(page.locator('#f_0').getByText('音视频折叠（点击展开）'))).toBeVisible();
     return response!;
 }
 
@@ -298,16 +298,48 @@ test('audio wraps an HTTPS URL, previews and plays on demand', async ({ page }) 
 });
 
 test('media folding applies to audio players but not code examples', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('no_video_mode', 'true'));
+    await page.addInitScript(() => {
+        localStorage.setItem('no_video_mode', 'true');
+        new MutationObserver(records => {
+            for (const record of records) {
+                for (const node of record.addedNodes) {
+                    if (node instanceof Element && (node.matches('audio,video') || node.querySelector('audio,video'))) {
+                        document.documentElement.dataset.mediaMounted = 'true';
+                    }
+                }
+            }
+        }).observe(document, { childList: true, subtree: true });
+    });
     const source = '[audio]https://media.test/sss.mp3[/audio]';
     await openThread(page, [
-        { content_version: 0, content: '楼主' },
+        { content_version: 3, content: '<div><VIDEO src="https://media.test/movie.mp4"></VIDEO></div>' },
         { content_version: 2, content: source },
         { content_version: 2, content: '[code]' + source + '[/code]' },
     ]);
     await expect(page.locator('#f_2 code')).toHaveText(source);
+    await expect(page.getByText('音视频折叠（点击展开）')).toHaveCount(2);
+    await expect(page.locator('html')).not.toHaveAttribute('data-media-mounted', 'true');
+    await page.locator('#f_0').getByText('音视频折叠（点击展开）').click();
+    await expect(page.locator('#f_0 video')).toBeVisible();
     await page.locator('#f_1').getByText('音视频折叠（点击展开）').click();
     await expect(page.locator('#f_1 audio')).toBeVisible();
+});
+
+test('mixed posts fold nested BBCode audio and ignore literal or removed media', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('no_video_mode', 'true'));
+    const audio = '[audio]https://media.test/sss.mp3[/audio]';
+    await openThread(page, [
+        { content_version: 3, content: '<section><div>[b]' + audio + '[/b]</div></section>' },
+    ]);
+    await page.locator('#f_0').getByText('音视频折叠（点击展开）').click();
+    await expect(page.locator('#f_0 audio')).toBeVisible();
+    await openThread(page, [
+        { content_version: 3, content: '<!-- <video> --><iframe></iframe><code>' + audio + '</code>' },
+        { content_version: 2, content: '[audio]javascript:alert(1)[/audio]' },
+    ]);
+    await expect(page.locator('#f_0 code')).toHaveText(audio);
+    await expect(page.locator('#f_1 .post-span')).toContainText('javascript:alert(1)');
+    await expect(page.getByText('音视频折叠（点击展开）')).toHaveCount(0);
 });
 
 test('blackout hides formatted text until revealed in replies and preview', async ({ page }) => {

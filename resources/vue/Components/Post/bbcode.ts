@@ -14,7 +14,8 @@ function link(href: string, children: VNodeChild[]) {
     return h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, children)
 }
 
-export function renderBBCode(source: string, options: PostDisplayOptions): VNodeChild {
+export function renderBBCode(source: string, options: PostDisplayOptions) {
+    let hasMedia = false
     function children(nodes: TagNode['content'], depth: number, insideLink: boolean): VNodeChild[] {
         if (depth > 32) throw new RangeError('BBCode nesting limit')
         const result: VNodeChild[] = []
@@ -71,6 +72,7 @@ export function renderBBCode(source: string, options: PostDisplayOptions): VNode
             } else if (simple && tag === 'audio' && !insideLink) {
                 const value = source.slice(start.to, end.from).trim()
                 const src = /^https:\/\/\S+$/i.test(value) && safeUrl(value)
+                if (src) hasMedia = true
                 result.push(src ? h('audio', {
                     src, controls: true, preload: 'none',
                     style: { width: '260px', maxWidth: '100%', height: '36px', verticalAlign: 'middle' },
@@ -89,11 +91,12 @@ export function renderBBCode(source: string, options: PostDisplayOptions): VNode
     }
 
     try {
-        return children(parse(source, {
+        const nodes = children(parse(source, {
             onlyAllowTags: tags, contextFreeTags: ['code', 'audio', 'img', 'emoji', 'customemoji'],
             caseFreeTags: true, enableEscapeTags: true,
         }), 0, false)
+        return { nodes, hasMedia }
     } catch {
-        return source
+        return { nodes: [source], hasMedia: false }
     }
 }

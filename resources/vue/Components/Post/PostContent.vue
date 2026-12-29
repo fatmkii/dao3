@@ -9,12 +9,15 @@ const props = defineProps<{
     content: string
     format: 'first' | 'mixed' | 'legacy' | 'text' | 'bbcode'
     options: PostDisplayOptions
+    parsed?: ReturnType<typeof renderBBCode> & { css?: string }
 }>()
-const first = computed(() => props.format === 'first' || props.format === 'mixed'
-    ? firstPost(props.content, props.options, props.format === 'mixed') : undefined)
+const first = computed(() => {
+    if (props.format === 'first') return firstPost(props.content, props.options)
+    if (props.format === 'mixed') return props.parsed ?? firstPost(props.content, props.options, true)
+})
 const Mixed = () => h('span', { class: 'first-post-content' }, first.value?.nodes)
 const Decoration = () => first.value?.css ? h('style', first.value.css) : null
-const Reply = () => renderBBCode(props.content, props.options)
+const Reply = () => props.parsed?.nodes ?? renderBBCode(props.content, props.options).nodes
 const emit = defineEmits<{
     elementChange: [element: HTMLSpanElement | null]
     imageClick: [image: HTMLImageElement]
@@ -64,7 +67,7 @@ function handleClick(event: MouseEvent) {
         <template v-if="first">
             <Decoration />
             <Mixed v-if="first.nodes" />
-            <span v-else class="first-post-content" v-html="first.html"></span>
+            <span v-else-if="'html' in first" class="first-post-content" v-html="first.html"></span>
         </template>
         <Reply v-else-if="format === 'bbcode'" />
         <template v-else>{{ content }}</template>
