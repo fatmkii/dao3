@@ -232,11 +232,11 @@ test('BBCode toolbar wraps a selection, inserts at the caret and works on a narr
     await expect(input).toHaveValue('前中后');
     await input.selectText();
     await button('大').click();
-    await expect(input).toHaveValue('[size=32]前中后[/size]');
+    await expect(input).toHaveValue('[size=24]前中后[/size]');
     await input.fill('');
     await button('大').click();
     await page.keyboard.insertText('标题');
-    await expect(input).toHaveValue('[size=32]标题[/size]');
+    await expect(input).toHaveValue('[size=24]标题[/size]');
     await input.fill('');
     await button('图').click();
     await page.keyboard.insertText('/favicon.ico');

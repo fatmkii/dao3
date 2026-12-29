@@ -32,7 +32,7 @@ function confirmColor() {
         <n-button v-for="tag in ['b', 'i']" :key="tag" tertiary @click="emit('wrap', tag)">
             <component :is="tag">{{ tag.toUpperCase() }}</component>
         </n-button>
-        <n-button tertiary @click="emit('wrap', 'size', '32')">大</n-button>
+        <n-button tertiary @click="emit('wrap', 'size', '24')">大</n-button>
         <span class="color-control">
             <n-button tertiary :aria-expanded="picking" @click="picking = true">色</n-button>
             <n-color-picker v-model:show="picking" v-model:value="color" :modes="['hex']" :show-alpha="false"
