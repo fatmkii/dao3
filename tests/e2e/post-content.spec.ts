@@ -128,7 +128,7 @@ test('BBCode formatting, plain code, malformed tags, URLs and literal quotes', a
 
 test('reply preview matches submitted source and declares version 2', async ({ page }) => {
     await openThread(page, [{ content_version: 0, content: '楼主' }]);
-    await page.getByRole('button', { name: '折叠' }).click();
+    await page.getByRole('button', { name: '折', exact: true }).click();
     await page.getByRole('button', { name: '插入', exact: true }).click();
     await expect(page.locator('#content-input')).toHaveValue('[spoiler=显示内容]隐藏内容[/spoiler]');
     const source = '[b]新版预览[/b]<b>HTML</b>';
@@ -191,7 +191,14 @@ test('BBCode toolbar wraps a selection, inserts at the caret and works on a narr
     await openThread(page, [{ content_version: 0, content: '楼主' }]);
     const bar = page.getByRole('group', { name: 'BBCode 编辑栏' });
     const button = (name: string) => bar.getByRole('button', { name, exact: true });
-    await expect(bar.getByRole('button')).toHaveText(['B', 'I', 'U', 'S', '色', '涂黑', '图', '折叠', '链接', '对齐', '撤回', '清空']);
+    const primary = ['B', 'I', '大', '色', '黑', '图', '折'];
+    await expect(bar).toBeVisible();
+    expect(await bar.getByRole('button').evaluateAll(buttons => new Set(buttons.map(b => b.getBoundingClientRect().top)).size)).toBe(1);
+    await expect(bar.getByRole('button')).toHaveText([...primary, '更多']);
+    await button('更多').click();
+    await expect(bar.getByRole('button')).toHaveText([...primary, 'U', 'S', '链接', '对齐', '收回']);
+    await button('收回').click();
+    await expect(bar.getByRole('button')).toHaveText([...primary, '更多']);
     for (const name of ['发红包', '大乱斗', 'Roll点', '涂鸦板', '屏蔽词']) {
         await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
     }
@@ -203,13 +210,20 @@ test('BBCode toolbar wraps a selection, inserts at the caret and works on a narr
     await input.press('Shift+ArrowLeft');
     await button('B').click();
     await expect(input).toHaveValue('前[b]中[/b]后');
-    await button('撤回').click();
+    await page.getByRole('button', { name: '撤回', exact: true }).click();
     await expect(input).toHaveValue('前中后');
+    await input.selectText();
+    await button('大').click();
+    await expect(input).toHaveValue('[size=32]前中后[/size]');
+    await input.fill('');
+    await button('大').click();
+    await page.keyboard.insertText('标题');
+    await expect(input).toHaveValue('[size=32]标题[/size]');
     await input.fill('');
     await button('图').click();
     await page.keyboard.insertText('/favicon.ico');
     await expect(input).toHaveValue('[img]/favicon.ico[/img]');
-    await button('清空').click();
+    await page.getByRole('button', { name: '清空', exact: true }).click();
     await page.getByRole('button', { name: '确定', exact: true }).click();
     await expect(input).toHaveValue('');
 });
@@ -226,6 +240,7 @@ test('BBCode color, link and alignment dialogs preserve selected text', async ({
     await button('确认').click();
     await expect(input).toHaveValue('[color=#BF3F53]测试[/color]');
     await input.selectText();
+    await button('更多').click();
     await button('对齐').click();
     await page.getByText('居右', { exact: true }).click();
     await button('插入').click();
@@ -259,7 +274,7 @@ test('blackout hides formatted text until revealed in replies and preview', asyn
     const input = page.getByPlaceholder('正文内容');
     await input.fill('谜底');
     await input.selectText();
-    await page.getByRole('button', { name: '涂黑', exact: true }).click();
+    await page.getByRole('button', { name: '黑', exact: true }).click();
     await expect(input).toHaveValue('[blackout]谜底[/blackout]');
     await page.getByRole('button', { name: '功能', exact: true }).hover();
     await page.getByText('实时预览', { exact: true }).click();

@@ -31,9 +31,9 @@
         <!-- 表情包 -->
         <EmojiTab :auto-hide="emojiAutoHide" :random-heads-group="randomHeadsGroup" @append-emoji="emojiAppend" />
         <!-- 功能图标栏 -->
-        <n-flex v-if="mode !== 'thread'" :size="commonStore.isMobile ? 'small' : 'medium'" justify="end" :align="'center'"
+        <n-flex v-if="mode !== 'thread' || useBBCode" :size="commonStore.isMobile ? 'small' : 'medium'" justify="end" :align="'center'"
             :style="{ paddingRight: commonStore.isMobile ? '24px' : '0px' }">
-            <n-popover v-for="action in iconActions" :key="action.label" placement="bottom-start"
+            <n-popover v-for="action in mode === 'thread' ? [] : iconActions" :key="action.label" placement="bottom-start"
                 :trigger="commonStore.isMobile ? 'click' : 'hover'">
                 <template #trigger>
                     <button type="button" class="post-action" :aria-label="action.label" @click="action.open">
@@ -53,11 +53,20 @@
                 </template>
                 录音
             </n-popover>
+            <n-divider vertical />
+            <n-popover v-for="action in editActions" :key="action.label" placement="bottom-start"
+                :trigger="commonStore.isMobile ? 'click' : 'hover'">
+                <template #trigger>
+                    <button type="button" :disabled="userIsLocked || disabled" class="post-action" :aria-label="action.label" @click="action.open">
+                        <n-icon :size="commonStore.isMobile ? 28 : 32" :component="action.icon" />
+                    </button>
+                </template>
+                {{ action.label }}
+            </n-popover>
         </n-flex>
         <!-- BBCode 编辑栏 -->
         <BBCodeToolbar v-if="useBBCode" :disabled="userIsLocked || disabled"
-            @wrap="wrapSelection" @dialog="CodeModalCom?.show($event, selectedText)"
-            @undo="contentInputRevoke" @clear="clearContent" />
+            @wrap="wrapSelection" @dialog="CodeModalCom?.show($event, selectedText)" />
         <!-- 输入框 -->
         <n-input v-model:value="contentInput" type="textarea" :placeholder="textareaPlaceHolder" :rows="inputRows"
             ref="contentInputDom" :style="inputStyle" :input-props="{ id: 'content-input' }" :disabled="userIsLocked || disabled"
@@ -119,7 +128,7 @@ import { Code24Regular as Code, DrawShape24Regular as Draw, Eraser24Regular as E
 import { DiceOutline as Dice, GameControllerOutline as Game, ArrowUndoOutline as Undo } from '@vicons/ionicons5'
 import { useStorage } from '@vueuse/core'
 import { getScopedLocalStorage } from '@/js/androidAuth'
-import { NDropdown, NFlex, NIcon, NInput, NInputGroup, NPopover, NCard, useThemeVars } from 'naive-ui'
+import { NDivider, NDropdown, NFlex, NIcon, NInput, NInputGroup, NPopover, NCard, useThemeVars } from 'naive-ui'
 import { computed, h, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import ThreadSchedulePicker from './ThreadSchedulePicker.vue'
 import { isThreadScheduleDateValid, threadScheduleLabel } from '@/js/func/threadSchedule'
@@ -302,10 +311,12 @@ const iconActions = computed(() => [
     { label: '屏蔽词', icon: Mute, open: () => PingbiciModalCom.value?.show() },
     ...(!useBBCode.value ? [
         { label: '快捷代码', icon: Code, open: () => CodeModalCom.value?.show() },
-        { label: '撤销', icon: Undo, open: contentInputRevoke },
-        { label: '清空', icon: Eraser, open: clearContent },
     ] : []),
 ])
+const editActions = [
+    { label: '撤回', icon: Undo, open: contentInputRevoke },
+    { label: '清空', icon: Eraser, open: clearContent },
+]
 
 //监控管理员自动设置昵称
 watch(postWithAdmin, (value) => nicknameInput.value = value ? '管理员' : '= =')
