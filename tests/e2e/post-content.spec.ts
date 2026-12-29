@@ -3,7 +3,7 @@ import { mockPage, context } from './fixtures/thread';
 
 test.beforeEach(async ({ page }) => { await mockPage(page); });
 
-type Row = { content: string, content_version: number, battle_id?: number };
+type Row = { content: string, content_version: number, random_head?: number, battle_id?: number };
 
 async function openThread(page: Page, rows: Row[]) {
     const data = rows.map((row, floor) => ({
@@ -453,7 +453,11 @@ test('trimming older quotes keeps nested blackout boundaries balanced', async ({
 });
 
 test('mixed first posts parse only sanitized text and retain BBCode tools on edit', async ({ page }) => {
-    const content = '<style>.title{color:#123456}</style><div class="title" title="[b]标题[/b]" onclick="bad()">' +
+    const content = `<style>
+    .title {
+        color: #123456;
+    }
+</style><div class="title" title="[b]标题[/b]" onclick="bad()">` +
         '[b]混排[/b][blackout]答案[/blackout]<code>[b]原文[/b]</code></div>';
     await openThread(page, [
         { content_version: 3, content },
@@ -477,6 +481,7 @@ test('mixed first posts parse only sanitized text and retain BBCode tools on edi
     await page.getByRole('button', { name: '功能', exact: true }).hover();
     await page.getByText('实时预览', { exact: true }).click();
     await expect(page.locator('.first-post-preview b')).toHaveText('混排');
+    await expect(page.locator('.first-post-preview b')).toHaveCSS('color', 'rgb(18, 52, 86)');
     await page.route('**/first-post/history**', route => route.fulfill({ json: { code: 200, data: {
         ...context, first_post: { ...context.first_post, content_version: 3 },
         pagination: { currentPage: 1, lastPage: 1, total: 1 },
@@ -485,6 +490,47 @@ test('mixed first posts parse only sanitized text and retain BBCode tools on edi
     await page.goto('/edit-thread-history/10001');
     await expect(page.locator('#revision-0 b')).toHaveText('混排');
     await expect(page.locator('#revision-0 b')).not.toHaveCSS('color', 'rgb(18, 52, 86)');
+});
+
+test('mixed first posts can replace numbered avatars only with a single HTTPS image', async ({ page }) => {
+    const requests: string[] = [];
+    await page.route('https://decor.test/**', route => {
+        requests.push(route.request().url());
+        return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"/>' });
+    });
+    const content = `<style>
+    img.head_1 {
+        content: url(https://decor.test/avatar.png);
+    }
+
+    img.head_1 { content: url(http://decor.test/insecure); }
+    img.head_1 { content: none; }
+    img.head_1 { content: url(https://decor.test/one) url(https://decor.test/two); }
+    img, button { content: url(https://decor.test/other); }
+</style>头像测试
+第二行`;
+    await openThread(page, [
+        { content_version: 3, content },
+        { content_version: 2, content: '回复' },
+        { content_version: 2, content: '其他头像', random_head: 2 },
+    ]);
+    expect(await page.locator('#f_0 .post-span').innerText()).toBe('头像测试\n第二行');
+    const head = page.locator('#f_1 .random-head-container img');
+    await expect(head).toHaveCSS('content', 'url("https://decor.test/avatar.png")');
+    await expect(page.locator('#f_2 .random-head-container img')).toHaveCSS('content', 'normal');
+    await expect(page.getByRole('button', { name: '色', exact: true })).toHaveCSS('content', 'normal');
+    await expect.poll(() => requests).toEqual(['https://decor.test/avatar.png']);
+    for (const key of ['no_image_mode', 'no_decoration', 'no_head_mode']) {
+        await page.evaluate(setting => {
+            for (const name of ['no_image_mode', 'no_decoration', 'no_head_mode']) localStorage.setItem(name, String(name === setting));
+        }, key);
+        requests.length = 0;
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await expect(page.locator('#f_1 .post-span')).toHaveText('回复');
+        if (key === 'no_head_mode') await expect(head).toHaveCount(0);
+        else await expect(head).toHaveCSS('content', 'normal');
+        expect(requests).toEqual([]);
+    }
 });
 
 test('page decoration supports static selectors, sidebar replacement and a persistent off switch', async ({ page }) => {

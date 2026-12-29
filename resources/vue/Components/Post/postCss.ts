@@ -4,6 +4,7 @@ const background = ['background', 'background-image', 'background-color', 'backg
     'background-size', 'background-position', 'background-attachment']
 const card = [...background, 'border', 'border-color', 'border-width', 'border-style', 'border-radius', 'box-shadow']
 const colors = ['color', 'background-color', 'border-color']
+const avatar = ['content']
 const appearance = [...card, 'color', 'font-weight', 'font-size', 'font-style', 'text-decoration', 'text-shadow', 'letter-spacing']
 const local = [...appearance, 'text-align', 'line-height', 'margin', 'padding']
 
@@ -11,6 +12,7 @@ function safeDeclaration(node: CssNode, allowed: string[], noImage: boolean): st
     if (node.type !== 'Declaration' || node.value.type !== 'Value') return ''
     const prop = node.property.toLowerCase()
     if (!allowed.includes(prop)) return ''
+    if (prop === 'content' && (node.value.children.size !== 1 || node.value.children.first?.type !== 'Url')) return ''
     const outside = allowed === appearance
     let valid = true
     walk(node.value, child => {
@@ -31,7 +33,7 @@ function safeDeclaration(node: CssNode, allowed: string[], noImage: boolean): st
                 if (!/^(rgb|rgba|hsl|hsla|linear-gradient|radial-gradient)$/i.test(child.name)) valid = false
                 break
             case 'Url':
-                if (noImage || !['background', 'background-image'].includes(prop) || !/^https:\/\//i.test(child.value)) {
+                if (noImage || !['background', 'background-image', 'content'].includes(prop) || !/^https:\/\//i.test(child.value)) {
                     valid = false
                     break
                 }
@@ -88,6 +90,10 @@ function targets(selector: CssNode, preview: boolean): [string, string[]][] {
         return []
     }
     const result: [string, string[]][] = [[scope + ' ' + name, hover ? colors : appearance]]
+    if (/^img\.head_\d+$/.test(name)) {
+        const page = preview ? scope : '#app .thread-page'
+        result.push([page + ' .random-head-container > ' + name, avatar])
+    }
     // HTML 净化后自定义类名带前缀。正文可以保留独立的间距规则。
     const content = scope + ' .first-post-content'
     if (name === '.post-span' || name === '.post-content') result.push([content, local])
