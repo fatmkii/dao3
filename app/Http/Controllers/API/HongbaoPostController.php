@@ -291,12 +291,12 @@ class HongbaoPostController extends Controller
             $message = '';
             if ($packet->message) {
                 $message = $packet->message;
-                $result .= "\n——".PostContent::escape($message);
+                $result .= "\n——".$message;
             }
             $messages = $packet->message_json;
             if ($messages) {
                 $message = $messages[array_rand($messages)];
-                $result .= "\n——".PostContent::escape($message);
+                $result .= "\n——".$message;
             }
 
             $packet->olo_remains -= $coin;

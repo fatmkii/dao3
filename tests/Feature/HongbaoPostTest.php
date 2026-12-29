@@ -6,6 +6,7 @@ use App\Common\ResponseCode;
 use App\Facades\GlobalSetting;
 use App\Jobs\ProcessIncomeStatement;
 use App\Models\Forum;
+use App\Models\Hongbao;
 use App\Models\HongbaoPost;
 use App\Models\Post;
 use App\Models\Thread;
@@ -66,6 +67,42 @@ class HongbaoPostTest extends TestCase
         $this->assertDatabaseCount('posts_1', 4);
         Queue::assertPushed(ProcessIncomeStatement::class, 3);
         Queue::assertPushed(BroadcastEvent::class, 4);
+    }
+
+    public function test_floor_packet_result_preserves_bbcode_verbatim(): void
+    {
+        $images = '[img]https://i.ibb.co/a.jpg[/img][emoji]https://cdn.test/b.png[/emoji][customemoji]https://cdn.test/c.gif[/customemoji]';
+        $packet = $this->sendPacket();
+        $packet->message_json = ['恭喜！'.$images.'[b]文字[/b]<img src=x>'];
+        $packet->save();
+
+        $this->claim($packet, User::factory()->create())->assertJsonPath('code', ResponseCode::SUCCESS);
+
+        $result = DB::table('posts_1')->where('nickname', '红包结果')->sole();
+        $this->assertSame(2, $result->content_version);
+        $this->assertStringStartsWith('@№2：', $result->content);
+        $this->assertStringEndsWith("\n——恭喜！".$images.'[b]文字[/b]<img src=x>', $result->content);
+    }
+
+    public function test_thread_packet_result_preserves_bbcode_verbatim(): void
+    {
+        $reader = User::factory()->create();
+        $packet = new Hongbao;
+        $packet->forceFill([
+            'user_id' => $this->sender->id, 'thread_id' => $this->thread->id,
+            'olo_total' => 600, 'olo_remains' => 600, 'num_total' => 1, 'num_remains' => 1,
+            'key_word' => '领取', 'type' => 1, 'olo_hide' => false,
+            'message_json' => ['[spoiler=奖励][color=#123456]恭喜[/color][/spoiler]'],
+        ])->save();
+        $this->thread->update(['hongbao_id' => $packet->id]);
+        Sanctum::actingAs($reader);
+        $this->postJson('/api/hongbao/store', [
+            'binggan' => $reader->binggan, 'forum_id' => $this->thread->forum_id, 'thread_id' => $this->thread->id,
+            'content_version' => 2, 'content' => '领取', 'hongbao_id' => $packet->id, 'hongbao_key_word' => '领取',
+        ])->assertJsonPath('code', ResponseCode::SUCCESS);
+
+        $result = DB::table('posts_1')->where('nickname', '红包结果')->sole();
+        $this->assertStringEndsWith("\n——".'[spoiler=奖励][color=#123456]恭喜[/color][/spoiler]', $result->content);
     }
 
     public function test_wrong_keyword_creates_one_reply_and_ip_and_duplicate_checks_block_extra_writes(): void

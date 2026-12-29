@@ -201,7 +201,7 @@ class HongbaoController extends Controller
             if ($hongbao->message) { //3.0不再使用message，而直接使用message_json。这里暂时做2.0兼容。
                 //$hongbao->message当是单一message时候不为null
                 $message = $hongbao->message;
-                $post_content .= "\n——" . PostContent::escape($message);
+                $post_content .= "\n——" . $message;
             }
 
             if ($hongbao->message_json) {
@@ -210,7 +210,7 @@ class HongbaoController extends Controller
                 if (count($message_array) >= 1) {
                     $rand_key = array_rand($message_array);
                     $message = $message_array[$rand_key]; //从多个回复中随机抽出一个
-                    $post_content .= "\n——" . PostContent::escape($message);
+                    $post_content .= "\n——" . $message;
                 }
             }
 

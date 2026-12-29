@@ -3,7 +3,7 @@ import { mockPage, context } from './fixtures/thread';
 
 test.beforeEach(async ({ page }) => { await mockPage(page); });
 
-type Row = { content: string, content_version: number, random_head?: number, battle_id?: number };
+type Row = { content: string, content_version: number, random_head?: number, created_by_admin?: number, battle_id?: number };
 
 async function openThread(page: Page, rows: Row[]) {
     const data = rows.map((row, floor) => ({
@@ -185,6 +185,42 @@ test('first post preview allows local styling without affecting the editor or pa
     await input.fill('普通正文');
     await expect(page.locator('.first-post-preview')).not.toHaveCSS('background-color', 'rgb(18, 52, 86)');
     await page.getByRole('button', { name: '返回主题', exact: true }).click();
+});
+
+test('hongbao results render BBCode and respect image and emoji preferences', async ({ page }) => {
+    const image = 'https://i.ibb.co/FqJcnN67/Camera-XHS-1798475502839spectrum-1040g0k03299f7b.jpg';
+    await page.route(image, route => route.fulfill({ status: 204 }));
+    await page.route('https://cdn.test/**', route => route.fulfill({ status: 204 }));
+    const content = '@№9：你抢到了来自№8楼的328个奥利奥！\n——' +
+        '[b]恭喜[/b][spoiler=奖励][color=#123456]好运[/color][/spoiler]<i>原文</i>' +
+        `[img]${image}[/img][emoji]https://cdn.test/b.png[/emoji][customemoji]https://cdn.test/c.gif[/customemoji]`;
+    await openThread(page, [
+        { content_version: 0, content: '楼主' },
+        { content_version: 2, content, created_by_admin: 2 },
+    ]);
+    const result = page.locator('#f_1 .post-span');
+    await expect(result.locator('b')).toHaveText('恭喜');
+    await result.locator('summary').click();
+    await expect(result.getByText('好运', { exact: true })).toHaveCSS('color', 'rgb(18, 52, 86)');
+    await expect(result).toContainText('<i>原文</i>');
+    await expect(result.locator('img').first()).toHaveAttribute('src', image);
+    await expect(result.locator('.emoji-img')).toHaveAttribute('src', 'https://cdn.test/b.png');
+    await expect(result.locator('.custom-emoji-img')).toHaveAttribute('src', 'https://cdn.test/c.gif');
+    await page.evaluate(() => {
+        localStorage.setItem('no_image_mode', 'true');
+        localStorage.setItem('no_emoji_mode', 'true');
+    });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(result.locator('.img-svg')).toHaveAttribute('origin-src', image);
+    await expect(result.locator('.emoji-img')).toHaveCount(0);
+    await expect(result.locator('.custom-emoji-img')).toHaveCount(1);
+    await page.evaluate(() => {
+        localStorage.setItem('no_custom_emoji_mode', 'true');
+        localStorage.setItem('no_emoji_mode', 'false');
+    });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(result.locator('.emoji-img')).toHaveCount(1);
+    await expect(result.locator('.custom-emoji-img')).toHaveCount(0);
 });
 
 test('battle messages render literal custom text and keep amount highlighting', async ({ page }) => {
