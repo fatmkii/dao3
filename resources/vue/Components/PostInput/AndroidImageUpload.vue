@@ -70,7 +70,7 @@ async function uploadImage({ file }: UploadCustomRequestOptions) {
         }
         const response = await uploadImageToPublicPoster(params)
         if (response.status === true) {
-            emit('insertImage', response.data.links.url)
+            emit('insertImage', response.data?.links?.url)
         } else {
             window.$message.error(response.message)
         }

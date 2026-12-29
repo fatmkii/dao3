@@ -473,7 +473,46 @@ for (const platform of ['web', 'Android'] as const) {
     });
 }
 
+for (const platform of ['web', 'Android'] as const) {
+    test(`${platform} keeps the draft when an upload succeeds without an image URL`, async ({ page }) => {
+        if (platform === 'web') await installWebUser(page, { imgHostWeb: 'imgimg' });
+        else await installAndroidBridge(page, { imgHostAndroid: 'imgimg' });
+        await mockThreadPage(page, 1);
+        await page.route('https://imgimg.cc/api/v1/upload', route => route.fulfill({
+            json: { status: true, data: { links: {} } },
+        }));
+        await page.goto('/thread/123/1', { waitUntil: 'domcontentloaded' });
+        await page.locator('#content-input').fill('保留草稿');
+        await page.locator('input[type="file"][accept="image/*"]').setInputFiles(imageFile());
+        await expect(page.getByText('图床未返回有效的图片地址，请重试')).toBeVisible();
+        await expect(page.locator('#content-input')).toHaveValue('保留草稿');
+    });
+}
+
 test.describe('web image upload', () => {
+    for (const [host, origin] of [['imgbb', 'https://imgbb.com'], ['freeimage', 'https://freeimage.host']]) {
+        test(`${host} inserts uploaded images at the selection as one undoable edit`, async ({ page, context }) => {
+            await installWebUser(page, { imgHostWeb: host });
+            await mockThreadPage(page, 1);
+            await context.route(origin + '/upload', route => route.fulfill({ contentType: 'text/html', body: `<script>
+                addEventListener('message', ({ data }) => {
+                    if (data.settings.autoInsert !== 'bbcode-embed-medium') return;
+                    opener.postMessage({ id: name, message: '[url=https://viewer.test/a][img]https://cdn.test/a.png[/img][/url]\\n[url=https://viewer.test/b][img]https://cdn.test/b.png[/img][/url]' }, '*');
+                });
+                opener.postMessage({ id: name, requestAction: 'postSettings' }, '*');
+            </script>` }));
+            await page.goto('/thread/123/1', { waitUntil: 'domcontentloaded' });
+            const content = page.locator('#content-input');
+            await content.fill('前中后');
+            await content.press('ArrowLeft');
+            await content.press('Shift+ArrowLeft');
+            await page.getByRole('button', { name: '上传图片' }).click();
+            await expect(content).toHaveValue('前[img]https://cdn.test/a.png[/img]\n[img]https://cdn.test/b.png[/img]后');
+            await page.getByRole('button', { name: '撤回', exact: true }).click();
+            await expect(content).toHaveValue('前中后');
+        });
+    }
+
     for (const host of [
         { preference: 'picui', endpoint: 'https://picui.cn/api/v1/upload' },
         { preference: 'imgimg', endpoint: 'https://imgimg.cc/api/v1/upload' },

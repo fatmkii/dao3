@@ -6,7 +6,6 @@ test.beforeEach(async ({ page }) => { await mockPage(page); });
 type Row = { content: string, content_version: number, battle_id?: number };
 
 async function openThread(page: Page, rows: Row[]) {
-    await page.route('https://imgbb.com/upload.js', route => route.fulfill({ contentType: 'text/javascript', body: '' }));
     const data = rows.map((row, floor) => ({
         ...context.first_post, floor, id: 101 + floor, thread_id: 10001, created_at: context.thread_data.created_at,
         battle_id: null, hongbao_id: null, hongbao_data: null, is_your_post: floor === 0, ...row,
@@ -136,18 +135,38 @@ test('reply preview matches submitted source and declares version 2', async ({ p
     await page.getByRole('button', { name: '功能', exact: true }).hover();
     await page.getByText('实时预览', { exact: true }).click();
     await expect(page.locator('.post-span b')).toHaveText('新版预览');
-    await expect(page.locator('#image-upload-js')).toHaveAttribute('data-auto-insert', 'bbcode-embed-medium');
     const request = page.waitForRequest('**/api/posts/create');
     await page.getByRole('button', { name: '提交', exact: true }).click();
     expect((await request).postDataJSON()).toMatchObject({ content: source, content_version: 2 });
+});
+
+test('ImgBB uses the current editor format across cached thread and legacy edit pages', async ({ page }) => {
+    await page.context().route('https://imgbb.com/upload', route => route.fulfill({
+        contentType: 'text/html',
+        body: `<script>
+            addEventListener('message', () => {
+                opener.postMessage({ id: name, message: '[url=https://ibb.co/a][img]https://i.ibb.co/a.png[/img][/url]' }, '*');
+                close();
+            });
+            opener.postMessage({ id: name, requestAction: 'postSettings' }, '*');
+        </script>`,
+    }));
+    await openThread(page, [{ content_version: 0, content: '楼主' }]);
+    const upload = page.getByRole('button', { name: '上传图片' });
+    const input = page.getByPlaceholder('正文内容');
+    await page.getByRole('link', { name: '修改', exact: true }).click();
+    await input.fill('');
+    await upload.click();
+    await expect(input).toHaveValue("<img src='https://i.ibb.co/a.png' />");
+    await page.getByRole('button', { name: '返回主题', exact: true }).click();
+    await upload.click();
+    await expect(input).toHaveValue('[img]https://i.ibb.co/a.png[/img]');
 });
 
 test('first post preview allows local styling without affecting the editor or page', async ({ page }) => {
     await openThread(page, [{ content_version: 0, content: '楼主' }]);
     await page.getByRole('link', { name: '修改', exact: true }).click();
     await expect(page.getByPlaceholder('正文内容')).toHaveValue('原始正文');
-    await expect(page.locator('#image-upload-js')).toHaveCount(1);
-    await expect(page.locator('#image-upload-js')).toHaveAttribute('data-auto-insert', 'html-embed-medium');
     const input = page.getByPlaceholder('正文内容');
     await input.fill('');
     await page.getByRole('button', { name: '快捷代码' }).click();
@@ -166,7 +185,6 @@ test('first post preview allows local styling without affecting the editor or pa
     await input.fill('普通正文');
     await expect(page.locator('.first-post-preview')).not.toHaveCSS('background-color', 'rgb(18, 52, 86)');
     await page.getByRole('button', { name: '返回主题', exact: true }).click();
-    await expect(page.locator('#image-upload-js')).toHaveAttribute('data-auto-insert', 'bbcode-embed-medium');
 });
 
 test('battle messages render literal custom text and keep amount highlighting', async ({ page }) => {

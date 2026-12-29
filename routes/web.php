@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Vite;
 Route::view('/privacy/android', 'privacy.android')->name('privacy.android');
 
 Route::get('/{path}', function () {
-    $scripts = "'self' https://imgbb.com/upload.js https://freeimage.host/sdk/pup.js";
+    $scripts = "'self'";
     if (Vite::isRunningHot()) {
         $scripts .= ' '.trim(file_get_contents(Vite::hotFile()));
     }

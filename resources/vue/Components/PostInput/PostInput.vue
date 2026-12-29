@@ -80,7 +80,7 @@
             <div :class="mode === 'thread' ? 'thread-upload-row' : 'upload-inline'">
                 <AndroidImageUpload v-if="isAndroidApp" :user-is-locked="userIsLocked" :forum-id="forumId"
                     :thread-id="threadId" @insert-image="insertImageHandle" />
-                <ImageUpload v-else :bbcode="useBBCode" :user-is-locked="userIsLocked" :forum-id="forumId" :thread-id="threadId"
+                <ImageUpload v-else :user-is-locked="userIsLocked" :forum-id="forumId" :thread-id="threadId"
                     @insert-image="insertImageHandle" />
                 <slot name="decoration" />
             </div>
@@ -139,6 +139,7 @@ import CodeModal from './CodeModal.vue'
 import DrawerModal from './DrawerModal.vue'
 import EmojiTab from './EmojiTab.vue'
 import HongbaoModal from './HongbaoModal.vue'
+import { safeUrl } from '@/vue/Components/Post/postMarkup'
 import ImageUpload from './ImageUpload.vue'
 import PingbiciModal from './PingbiciModal.vue'
 
@@ -399,8 +400,14 @@ function emojiAppend(emojiSrc: string, isMyEmoji: boolean) {
 }
 
 //响应子组件的insertImage事件
-function insertImageHandle(imgSrc: string) {
-    insertTextAtCursorAndLog(useBBCode.value ? `[img]${imgSrc}[/img]` : `<img src='${imgSrc}' />`)
+function insertImageHandle(imgSrc: string | string[]) {
+    const urls = Array.isArray(imgSrc) ? imgSrc : [imgSrc]
+    if (!urls.length || urls.some(url => typeof url !== 'string' || !/^(https?:\/\/|\/)/i.test(url) ||
+        /[\s<>"'\[\]]/.test(url) || !safeUrl(url))) {
+        window.$message.error('图床未返回有效的图片地址，请重试')
+        return
+    }
+    insertTextAtCursorAndLog(urls.map(url => useBBCode.value ? `[img]${url}[/img]` : `<img src='${url}' />`).join('\n'))
 }
 
 //响应来自父组件的“回复引用”事件

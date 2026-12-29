@@ -5,8 +5,7 @@
         <f-button style="margin-right: auto;" :disabled="userIsLocked" :loading="uploading">上传图片</f-button>
     </n-upload>
     <!-- 一般上传图片（chevereto框架的） -->
-    <f-button v-if="hostType === 1" style="margin-right: auto;" :disabled="userIsLocked" data-target="#content-input"
-        id="upload-button">上传图片</f-button>
+    <f-button v-if="hostType === 1" style="margin-right: auto;" :disabled="userIsLocked" @click="openUploadPopup">上传图片</f-button>
     <!-- 一般上传图片（另一个框架的） -->
     <n-upload v-if="hostType === 2" accept="image/*" :custom-request="imgHostType2Request" :show-file-list="false"
         :max="1" ref="NUploadCom">
@@ -18,7 +17,7 @@
 import { useCommonStore, type imgHostWebType } from '@/stores/common'
 import { FButton } from '@custom'
 import { NUpload, type UploadCustomRequestOptions } from 'naive-ui'
-import { onActivated, onDeactivated, onMounted, onUnmounted, ref, computed } from 'vue'
+import { onDeactivated, onUnmounted, ref, computed } from 'vue'
 import { uploadImagePoster, type uploadImageParams, type uploadImageToPublicParams, uploadImageToPublicPoster, URUSAI_MAX_FILE_SIZE, uploadImageToUrusaiPoster } from '@/api/methods/common'
 import { useUserStore } from '@/stores/user'
 
@@ -32,14 +31,13 @@ interface Props {
     userIsLocked: boolean,
     forumId: number,
     threadId: number,
-    bbcode: boolean
 }
 const props = withDefaults(defineProps<Props>(), {
 })
 
 //各种emit
 const emit = defineEmits<{
-    insertImage: [ImgSrc: string],
+    insertImage: [src: string | string[]],
 }>()
 
 //根据不同图床选择不同的配置方法
@@ -98,31 +96,48 @@ const selfBuildImgHostRequest = ({
     }
 }
 
-//免费图床配置（类型1的，使用chevereto的）
-function setImguploadPlugin(station: imgHostWebType) {
-    //手动载入插图插件
-    var body = document.getElementsByTagName("body")[0];
-    var pup = document.createElement("script");
-    pup.setAttribute("id", "image-upload-js");
-    var button = document.getElementById('upload-button');
-    if (station == 'imgbb') {
-        pup.setAttribute("async", 'true');
-        pup.setAttribute("data-mode", "manual");
-        pup.setAttribute("src", "https://imgbb.com/upload.js");
-        pup.setAttribute("data-url", "https://imgbb.com/upload");
-        pup.setAttribute("data-auto-insert", props.bbcode ? "bbcode-embed-medium" : "html-embed-medium");
-        button?.setAttribute("data-imgbb-trigger", "")
+// 使用两家 Chevereto 弹窗的消息协议，由编辑器统一处理选区和插入格式。
+let uploadPopup: { window: Window, origin: string, id: string } | undefined
+
+function detachPopup() {
+    window.removeEventListener('message', receiveUpload)
+    uploadPopup = undefined
+}
+onDeactivated(detachPopup)
+onUnmounted(detachPopup)
+
+function openUploadPopup() {
+    const origin = commonStore.userCustom.imgHostWeb === 'freeimage' ? 'https://freeimage.host' : 'https://imgbb.com'
+    if (uploadPopup?.origin === origin && !uploadPopup.window.closed) {
+        uploadPopup.window.focus()
+        return
     }
-    if (station == 'freeimage') {
-        pup.setAttribute("async", 'true');
-        pup.setAttribute("data-mode", "manual");
-        pup.setAttribute("src", "https://freeimage.host/sdk/pup.js");
-        pup.setAttribute("data-url", "https://freeimage.host/upload");
-        pup.setAttribute("data-auto-insert", props.bbcode ? "bbcode-embed-medium" : "html-embed-medium");
-        button?.setAttribute("data-chevereto-pup-trigger", "")
+    detachPopup()
+    const id = crypto.getRandomValues(new Uint32Array(4)).join('-')
+    const popup = window.open(origin + '/upload', id, 'width=720,height=690')
+    if (!popup) {
+        window.$message.error('请允许浏览器打开图片上传弹窗')
+        return
     }
-    body.appendChild(pup);
-    return pup
+    uploadPopup = { window: popup, origin, id }
+    window.addEventListener('message', receiveUpload)
+}
+
+function receiveUpload(event: MessageEvent) {
+    if (!uploadPopup || event.source !== uploadPopup.window || event.origin !== uploadPopup.origin ||
+        event.data?.id !== uploadPopup.id) return
+    if (event.data.requestAction === 'postSettings') {
+        uploadPopup.window.postMessage({
+            id: uploadPopup.id, settings: { autoInsert: 'bbcode-embed-medium' },
+        }, uploadPopup.origin)
+        return
+    }
+    const message = event.data.message
+    if (typeof message !== 'string') return
+    detachPopup()
+    if (props.userIsLocked || hostType.value !== 1) return
+    const urls = Array.from(message.matchAll(/\[img\](https:\/\/[^\s<>"'\[\]]+)\[\/img\]/gi), match => match[1])
+    emit('insertImage', urls)
 }
 
 //免费图床配置（类型2的，使用不知道什么框架的）
@@ -164,7 +179,7 @@ const imgHostType2Request = async ({ file }: UploadCustomRequestOptions) => {
         const response = await uploadImageToPublicPoster(params)
         console.log(response.data)
         if (response.status === true) {
-            emit('insertImage', response.data.links.url)//插入链接到输入框
+            emit('insertImage', response.data?.links?.url)//插入链接到输入框
         } else {
             window.$message.error(response.message)
         }
@@ -175,18 +190,4 @@ const imgHostType2Request = async ({ file }: UploadCustomRequestOptions) => {
         uploading.value = false
     }
 }
-
-// KeepAlive 缓存的编辑器各自持有脚本，页面只保留当前输入格式的配置。
-let plugin: HTMLScriptElement | undefined
-onMounted(() => {
-    if (imgHostList1.includes(commonStore.userCustom.imgHostWeb)) {
-        plugin = setImguploadPlugin(commonStore.userCustom.imgHostWeb)
-    }
-})
-onActivated(() => {
-    if (plugin && !plugin.isConnected) document.body.appendChild(plugin)
-})
-onDeactivated(() => plugin?.remove())
-onUnmounted(() => plugin?.remove())
-
 </script>
