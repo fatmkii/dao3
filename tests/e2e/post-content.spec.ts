@@ -246,6 +246,43 @@ test('BBCode toolbar wraps a selection, inserts at the caret and works on a narr
     await expect(input).toHaveValue('');
 });
 
+test('BBCode saves only confirmed custom colors and keeps the last four across accounts', async ({ page }) => {
+    await openThread(page, [{ content_version: 0, content: '楼主' }]);
+    const open = page.getByRole('button', { name: '色', exact: true });
+    const hex = page.locator('.n-color-picker-input input');
+    const swatches = page.locator('.n-color-picker-swatch');
+    const confirm = page.getByRole('button', { name: '确认', exact: true });
+    await open.click();
+    await hex.fill('#123456');
+    await page.getByPlaceholder('正文内容').click();
+    await open.click();
+    await expect(swatches).toHaveCount(4);
+    await swatches.first().click();
+    await confirm.click();
+
+    const colors = ['#AABBCC', '#223344', '#334455', '#445566'];
+    for (const value of [...colors, '#aabbcc', '#556677']) {
+        await open.click();
+        await hex.fill(value);
+        await confirm.click();
+        await expect(page.locator('#content-input')).toHaveValue(new RegExp('\\[color=' + value + '\\]', 'i'));
+    }
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bbcode_recent_colors')!));
+    expect(saved).toHaveLength(4);
+    await page.evaluate(colors => localStorage.setItem('bbcode_recent_colors', JSON.stringify(['#112233', ...colors])), saved);
+    await page.addInitScript(() => localStorage.setItem('Binggan', 'another_binggan'));
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await open.click();
+    await expect(swatches).toHaveCount(8);
+    expect(await swatches.evaluateAll(items => new Set(items.map(item => item.getBoundingClientRect().top)).size)).toBe(1);
+    expect(await page.evaluate(() => localStorage.getItem('Binggan'))).toBe('another_binggan');
+    const expected = ['#4B9E5F', '#BF3F53', '#E4A341', '#5896F5', '#334455', '#445566', '#AABBCC', '#556677'];
+    for (const [index, value] of expected.entries()) {
+        await swatches.nth(index).click();
+        await expect(hex).toHaveValue(value);
+    }
+});
+
 test('BBCode color, link and alignment dialogs preserve selected text', async ({ page }) => {
     await openThread(page, [{ content_version: 0, content: '楼主' }]);
     const input = page.getByPlaceholder('正文内容');

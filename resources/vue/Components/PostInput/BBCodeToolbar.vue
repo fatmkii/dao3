@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useStorage } from '@vueuse/core'
 import { NButton, NColorPicker, NFlex } from 'naive-ui'
 import { shallowRef } from 'vue'
 
@@ -9,9 +10,20 @@ const emit = defineEmits<{
 }>()
 
 const expanded = shallowRef(false)
-const swatches = ['#4B9E5F', '#BF3F53', '#E4A341', '#5896F5']
-const color = shallowRef(swatches[0])
+const defaultColors = ['#4B9E5F', '#BF3F53', '#E4A341', '#5896F5']
+const maxRecentColors = 4
+const recentColors = useStorage<string[]>('bbcode_recent_colors', [], localStorage, { writeDefaults: false })
+if (recentColors.value.length > maxRecentColors) recentColors.value = recentColors.value.slice(-maxRecentColors)
+const color = shallowRef(defaultColors[0])
 const picking = shallowRef(false)
+
+function confirmColor() {
+    const value = color.value.toUpperCase()
+    if (!defaultColors.includes(value)) {
+        recentColors.value = [...recentColors.value.filter(item => item !== value), value].slice(-maxRecentColors)
+    }
+    emit('wrap', 'color', value)
+}
 </script>
 
 <template>
@@ -24,7 +36,7 @@ const picking = shallowRef(false)
         <span class="color-control">
             <n-button tertiary :aria-expanded="picking" @click="picking = true">色</n-button>
             <n-color-picker v-model:show="picking" v-model:value="color" :modes="['hex']" :show-alpha="false"
-                :swatches="swatches" :actions="['confirm']" placement="top" @confirm="emit('wrap', 'color', color)" />
+                :swatches="[...defaultColors, ...recentColors]" :actions="['confirm']" placement="top" @confirm="confirmColor" />
         </span>
         <n-button tertiary @click="emit('wrap', 'blackout')" title="涂黑">黑</n-button>
         <n-button tertiary @click="emit('wrap', 'img')">图</n-button>
