@@ -35,6 +35,7 @@ const picking = shallowRef(false)
             </n-button>
             <n-button tertiary @click="emit('dialog', 'url')">链接</n-button>
             <n-button tertiary @click="emit('dialog', 'align')">对齐</n-button>
+            <n-button tertiary @click="emit('wrap', 'audio')" title="插入 HTTPS 音频直链">音频</n-button>
         </template>
         <n-button tertiary :aria-expanded="expanded" @click="expanded = !expanded">
             {{ expanded ? '收回' : '更多' }}

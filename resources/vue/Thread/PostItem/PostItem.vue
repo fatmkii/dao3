@@ -415,6 +415,23 @@ const postFooterText = computed<string>(() => {
         return `№${props.postData.floor} ${props.postData.nickname} ${props.postData.created_at}`
     }
 })
+// 临时标记涂黑边界，让 innerText 继续处理换行和折叠内容。截取引用后再恢复标签。
+function markedQuoteText(root: HTMLElement, open: string, close: string) {
+    const boundaries: Text[] = []
+    try {
+        for (const mask of root.querySelectorAll('.blackout')) {
+            const start = document.createTextNode(open)
+            const end = document.createTextNode(close)
+            boundaries.push(start, end)
+            mask.prepend(start)
+            mask.append(end)
+        }
+        return root.innerText
+    } finally {
+        boundaries.forEach(node => node.remove())
+    }
+}
+
 function quoteClick() {
     const maxQuote = commonStore.userCustom.quoteMax; //最大可引用的层数
     if (isAdminDeletedPost.value) {
@@ -427,7 +444,16 @@ function quoteClick() {
         dom.open = false;
     }
 
-    let postLines = (isAdminDeletedPost.value ? deletedPostMessage.value : postContentDom.value?.innerText ?? '').split("\n");
+    const root = postContentDom.value
+    const marker = crypto.getRandomValues(new Uint32Array(4)).join('-')
+    const open = marker + '+'
+    const close = marker + '-'
+    let text = root?.innerText ?? ''
+    if (isAdminDeletedPost.value) text = deletedPostMessage.value
+    else if (root && (contentFormat.value === 'bbcode' || contentFormat.value === 'mixed')) {
+        text = markedQuoteText(root, open, close)
+    }
+    let postLines = text.split("\n");
     let indexArray: number[] = [];
 
     //搜索引用的层数
@@ -444,7 +470,12 @@ function quoteClick() {
             postLines.length
         );
     }
-    const quoteContent = '[quote]' + escapeBBCode(postLines.join('\n') + '\n@' + postFooterText.value) + '[/quote]\n'
+    const quoted = escapeBBCode(postLines.join('\n'))
+    // 截断位置可能在涂黑区域内，补齐被截掉的起始标签。
+    const missing = quoted.split(close).length - quoted.split(open).length
+    const body = '[blackout]'.repeat(Math.max(0, missing)) +
+        quoted.replaceAll(open, '[blackout]').replaceAll(close, '[/blackout]')
+    const quoteContent = '[quote]' + body + '\n@' + escapeBBCode(postFooterText.value) + '[/quote]\n'
 
     emit("quoteClick", quoteContent);
 }
@@ -525,6 +556,11 @@ function unfoldContent() {
 watch(postContentDom, async (element) => {
     unfoldContent()
     if (!element) return
+    if (props.noVideoMode && !postFoldedMessage.value && element.querySelector('audio')) {
+        postIsFolded.value = true
+        postFoldedMessage.value = '音视频折叠（点击展开）'
+        return
+    }
     await nextTick()
     if (postContentDom.value === element && props.postData.floor !== 0 && !isAdminDeletedPost.value) {//首楼和管理员删除帖不折叠高度
         setMaxHeight()

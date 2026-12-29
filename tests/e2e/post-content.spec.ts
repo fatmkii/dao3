@@ -196,7 +196,7 @@ test('BBCode toolbar wraps a selection, inserts at the caret and works on a narr
     expect(await bar.getByRole('button').evaluateAll(buttons => new Set(buttons.map(b => b.getBoundingClientRect().top)).size)).toBe(1);
     await expect(bar.getByRole('button')).toHaveText([...primary, '更多']);
     await button('更多').click();
-    await expect(bar.getByRole('button')).toHaveText([...primary, 'U', 'S', '链接', '对齐', '收回']);
+    await expect(bar.getByRole('button')).toHaveText([...primary, 'U', 'S', '链接', '对齐', '音频', '收回']);
     await button('收回').click();
     await expect(bar.getByRole('button')).toHaveText([...primary, '更多']);
     for (const name of ['发红包', '大乱斗', 'Roll点', '涂鸦板', '屏蔽词']) {
@@ -261,6 +261,55 @@ test('BBCode color, link and alignment dialogs preserve selected text', async ({
     await expect(input).toHaveValue('[align=center]居中内容[/align]');
 });
 
+test('audio wraps an HTTPS URL, previews and plays on demand', async ({ page }) => {
+    const url = 'https://media.test/sss.mp3?track=1&v=2';
+    const source = '[audio]' + url + '[/audio]';
+    let requests = 0;
+    await page.route('https://media.test/**', route => {
+        requests++;
+        // Silent MPEG-1 Layer III frames, 128 kbps at 44.1 kHz.
+        const frame = Buffer.alloc(417);
+        frame.writeUInt32BE(0xfffb9000);
+        return route.fulfill({ contentType: 'audio/mpeg', body: Buffer.concat(Array(40).fill(frame)) });
+    });
+    await openThread(page, [
+        { content_version: 0, content: '楼主' },
+        { content_version: 2, content: source },
+        { content_version: 2, content: '[audio]javascript:alert(1)[/audio][audio]http://media.test/a.mp3[/audio]' },
+    ]);
+    const player = page.locator('#f_1 audio');
+    await expect(player).toHaveAttribute('src', url);
+    await expect(player).toHaveAttribute('controls', '');
+    await expect(player).toHaveAttribute('preload', 'none');
+    await expect(page.locator('#f_2 audio')).toHaveCount(0);
+    const input = page.getByPlaceholder('正文内容');
+    await input.fill(url);
+    await input.selectText();
+    const bar = page.getByRole('group', { name: 'BBCode 编辑栏' });
+    await bar.getByRole('button', { name: '更多' }).click();
+    await bar.getByRole('button', { name: '音频' }).click();
+    await expect(input).toHaveValue(source);
+    await page.getByRole('button', { name: '功能', exact: true }).hover();
+    await page.getByText('实时预览', { exact: true }).click();
+    await expect(page.locator('.post-span audio')).toHaveCount(2);
+    expect(requests).toBe(0);
+    await player.evaluate((audio: HTMLAudioElement) => audio.play());
+    await expect.poll(() => player.evaluate((audio: HTMLAudioElement) => audio.currentTime)).toBeGreaterThan(0);
+});
+
+test('media folding applies to audio players but not code examples', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('no_video_mode', 'true'));
+    const source = '[audio]https://media.test/sss.mp3[/audio]';
+    await openThread(page, [
+        { content_version: 0, content: '楼主' },
+        { content_version: 2, content: source },
+        { content_version: 2, content: '[code]' + source + '[/code]' },
+    ]);
+    await expect(page.locator('#f_2 code')).toHaveText(source);
+    await page.locator('#f_1').getByText('音视频折叠（点击展开）').click();
+    await expect(page.locator('#f_1 audio')).toBeVisible();
+});
+
 test('blackout hides formatted text until revealed in replies and preview', async ({ page }) => {
     await openThread(page, [
         { content_version: 0, content: '楼主' },
@@ -271,6 +320,9 @@ test('blackout hides formatted text until revealed in replies and preview', asyn
     await post.getByRole('button', { name: '显示涂黑内容' }).click();
     await expect(post.locator('b')).toHaveText('答案');
     await expect(post.locator('[inert]')).toHaveCount(0);
+    await post.getByRole('button', { name: '重新涂黑内容' }).click();
+    await expect(post.locator('[inert]')).toHaveCSS('opacity', '0');
+    await post.getByRole('button', { name: '显示涂黑内容' }).click();
     const input = page.getByPlaceholder('正文内容');
     await input.fill('谜底');
     await input.selectText();
@@ -282,6 +334,35 @@ test('blackout hides formatted text until revealed in replies and preview', asyn
     await mask.press('Enter');
     await expect(mask).toHaveCount(0);
     await expect(page.getByText('谜底', { exact: true })).toBeVisible();
+});
+
+test('quotes preserve clickable blackouts independently of the original reveal state', async ({ page }) => {
+    await openThread(page, [
+        { content_version: 0, content: '楼主' },
+        { content_version: 2, content: '前[blackout][b]答案[/b][/blackout]中[blackout]谜底[/blackout]后' },
+    ]);
+    const post = page.locator('#f_1');
+    await post.getByRole('button', { name: '显示涂黑内容' }).first().click();
+    await post.getByText('№1', { exact: true }).click();
+    await expect(page.locator('#content-input')).toHaveValue(/^\[quote\]前\[blackout\]答案\[\/blackout\]中\[blackout\]谜底\[\/blackout\]后\n@№1/);
+    await page.getByRole('button', { name: '功能', exact: true }).hover();
+    await page.getByText('实时预览', { exact: true }).click();
+    const quote = page.locator('.quote-content');
+    await expect(quote.locator('[inert]')).toHaveCount(2);
+    await quote.getByRole('button', { name: '显示涂黑内容' }).first().click();
+    await expect(quote.locator('[inert]')).toHaveText('谜底');
+    await quote.getByRole('button', { name: '重新涂黑内容' }).press('Space');
+    await expect(quote.locator('[inert]')).toHaveCount(2);
+    await expect(post.locator('[inert]')).toHaveCount(1);
+});
+
+test('trimming older quotes keeps nested blackout boundaries balanced', async ({ page }) => {
+    await openThread(page, [
+        { content_version: 0, content: '楼主' },
+        { content_version: 2, content: '[blackout]旧@№1\n保留[blackout]答案[/blackout][/blackout]\n@№2\n@№3' },
+    ]);
+    await page.locator('#f_1').getByText('№1', { exact: true }).click();
+    await expect(page.locator('#content-input')).toHaveValue(/^\[quote\]\[blackout\]保留\[blackout\]答案\[\/blackout\]\[\/blackout\]/);
 });
 
 test('mixed first posts parse only sanitized text and retain BBCode tools on edit', async ({ page }) => {

@@ -4,7 +4,7 @@ import { h, type VNodeChild } from 'vue'
 import type { PostDisplayOptions } from './formatPostContent'
 import { imageAttrs, safeUrl, textParts } from './postMarkup'
 
-const tags = ['b', 'i', 'u', 's', 'color', 'size', 'align', 'url', 'img', 'emoji', 'customemoji', 'quote', 'spoiler', 'blackout', 'code']
+const tags = ['b', 'i', 'u', 's', 'color', 'size', 'align', 'url', 'audio', 'img', 'emoji', 'customemoji', 'quote', 'spoiler', 'blackout', 'code']
 
 export function escapeBBCode(value: string) {
     return value.replace(/[\\[\]]/g, '\\$&')
@@ -68,6 +68,13 @@ export function renderBBCode(source: string, options: PostDisplayOptions): VNode
             } else if (tag === 'url' && !insideLink) {
                 const href = safeUrl(simple ? source.slice(start.to, end.from) : attr ?? '', true)
                 result.push(href ? link(href, body()) : literal())
+            } else if (simple && tag === 'audio' && !insideLink) {
+                const value = source.slice(start.to, end.from).trim()
+                const src = /^https:\/\/\S+$/i.test(value) && safeUrl(value)
+                result.push(src ? h('audio', {
+                    src, controls: true, preload: 'none',
+                    style: { width: '260px', maxWidth: '100%', height: '36px', verticalAlign: 'middle' },
+                }) : literal())
             } else if (simple && ['img', 'emoji', 'customemoji'].includes(tag)) {
                 const src = safeUrl(source.slice(start.to, end.from))
                 const attrs = src && imageAttrs(src, tag, options)
@@ -83,7 +90,7 @@ export function renderBBCode(source: string, options: PostDisplayOptions): VNode
 
     try {
         return children(parse(source, {
-            onlyAllowTags: tags, contextFreeTags: ['code', 'img', 'emoji', 'customemoji'],
+            onlyAllowTags: tags, contextFreeTags: ['code', 'audio', 'img', 'emoji', 'customemoji'],
             caseFreeTags: true, enableEscapeTags: true,
         }), 0, false)
     } catch {
