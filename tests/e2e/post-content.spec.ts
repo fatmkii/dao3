@@ -524,6 +524,8 @@ test('mixed first posts parse only sanitized text and retain BBCode tools on edi
     .title {
         color: #123456;
     }
+    .post-created-at::after { content: "时间后缀"; }
+    .post-theme-button::after { content: "主题页"; }
 </style><div class="title" title="[b]标题[/b]" onclick="bad()">` +
         '[b]混排[/b][blackout]答案[/blackout]<code>[b]原文[/b]</code></div>';
     await openThread(page, [
@@ -549,6 +551,8 @@ test('mixed first posts parse only sanitized text and retain BBCode tools on edi
     await page.getByText('实时预览', { exact: true }).click();
     await expect(page.locator('.first-post-preview b')).toHaveText('混排');
     await expect(page.locator('.first-post-preview b')).toHaveCSS('color', 'rgb(18, 52, 86)');
+    await expect(page.locator('.first-post-preview .post-created-at')).toHaveCSS('content', '"时间后缀"', { pseudo: 'after' });
+    await expect(page.locator('.post-theme-button').filter({ hasText: '提交' })).toHaveCSS('content', 'none', { pseudo: 'after' });
     await page.route('**/first-post/history**', route => route.fulfill({ json: { code: 200, data: {
         ...context, first_post: { ...context.first_post, content_version: 3 },
         pagination: { currentPage: 1, lastPage: 1, total: 1 },
@@ -598,6 +602,54 @@ test('mixed first posts can replace numbered avatars only with a single HTTPS im
         else await expect(head).toHaveCSS('content', 'normal');
         expect(requests).toEqual([]);
     }
+});
+
+test('decorations can add colored text to timestamps, nicknames, controls and custom classes', async ({ page }) => {
+    const content = `<style>
+        span.post-created-at:after { content:" 小尾巴 "; color:#bba1cb; position:fixed; }
+        .post-nick-name::before { content:"前缀"; }
+        .bbcode-toolbar:before { content:"编辑"; }
+        .post-theme-button::after, .badge::after { content:"！"; }
+    </style><span class="badge">测试</span>`;
+    await openThread(page, [{ content_version: 3, content }, { content_version: 2, content: '回复' }]);
+    const timestamp = page.locator('#f_1 .post-created-at');
+    await expect(timestamp).toHaveCSS('content', '" 小尾巴 "', { pseudo: 'after' });
+    await expect(timestamp).toHaveCSS('color', 'rgb(187, 161, 203)', { pseudo: 'after' });
+    await expect(timestamp).toHaveCSS('position', 'static', { pseudo: 'after' });
+    await expect(page.locator('#f_1 .post-nick-name')).toHaveCSS('content', '"前缀"', { pseudo: 'before' });
+    await expect(page.locator('.bbcode-toolbar')).toHaveCSS('content', '"编辑"', { pseudo: 'before' });
+    await expect(page.locator('.post-theme-button').filter({ hasText: '提交' })).toHaveCSS('content', '"！"', { pseudo: 'after' });
+    await expect(page.locator('.decoration-badge')).toHaveCSS('content', '"！"', { pseudo: 'after' });
+    await page.locator('#f_1 .post-nick-name').click();
+    await expect(page.locator('#content-input')).toHaveValue(/^\[quote\]回复\n@№1[^]*\[\/quote\]\n$/);
+    await expect(page.locator('#content-input')).not.toHaveValue(/小尾巴|前缀/);
+    await page.getByRole('button', { name: '展开侧栏' }).click();
+    await page.getByRole('button', { name: '屏蔽', exact: true }).hover();
+    await page.getByText('关闭装修', { exact: true }).click();
+    await expect(timestamp).toHaveCSS('content', 'none', { pseudo: 'after' });
+});
+
+test('pseudo-elements accept only short literal text on specific targets', async ({ page }) => {
+    const limit = '🌟'.repeat(50);
+    const content = `<style>
+        .post-created-at::before { content:"${limit}"; }
+        .post-created-at::before { content:"${limit}X"; }
+        .post-created-at::before { content:"换行\\A "; }
+        .post-created-at::before { content:"方向\\202e "; }
+        .post-created-at::before { content:"甲" "乙"; }
+        .post-created-at::before { content:attr(class); }
+        .post-created-at::before { content:url(https://decor.test/no); }
+        .post-created-at::before { content:var(--x, "替换"); }
+        span::before, *::before { content:"全局"; }
+        .post-created-at::after { content:"测试"; background-color:red; color:var(--x, red); }
+    </style>正文`;
+    await openThread(page, [{ content_version: 3, content }]);
+    const timestamp = page.locator('#f_0 .post-created-at');
+    await expect(timestamp).toHaveCSS('content', '"' + limit + '"', { pseudo: 'before' });
+    await expect(timestamp).toHaveCSS('content', '"测试"', { pseudo: 'after' });
+    await expect(timestamp).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)', { pseudo: 'after' });
+    await expect(timestamp).not.toHaveCSS('color', 'rgb(255, 0, 0)', { pseudo: 'after' });
+    await expect(page.locator('#f_0 .post-nick-name')).toHaveCSS('content', 'none', { pseudo: 'before' });
 });
 
 test('page decoration supports static selectors, sidebar replacement and a persistent off switch', async ({ page }) => {
