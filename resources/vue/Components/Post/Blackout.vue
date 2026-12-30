@@ -3,7 +3,7 @@ import { shallowRef } from 'vue'
 
 const revealed = shallowRef(false)
 function toggle(event: Event) {
-    if (revealed.value && event.target instanceof Element && event.target.closest('a, img, audio, summary')) return
+    if (revealed.value && event.target instanceof Element && event.target.closest('a, img, audio, video, summary')) return
     event.stopPropagation()
     event.preventDefault()
     revealed.value = !revealed.value

@@ -250,7 +250,7 @@ test('BBCode toolbar wraps a selection, inserts at the caret and works on a narr
     expect(await bar.getByRole('button').evaluateAll(buttons => new Set(buttons.map(b => b.getBoundingClientRect().top)).size)).toBe(1);
     await expect(bar.getByRole('button')).toHaveText([...primary, '更多']);
     await button('更多').click();
-    await expect(bar.getByRole('button')).toHaveText([...primary, 'U', 'S', '链接', '对齐', '音频', '收回']);
+    await expect(bar.getByRole('button')).toHaveText([...primary, 'U', 'S', '链接', '对齐', '音频', '视频', '收回']);
     await button('收回').click();
     await expect(bar.getByRole('button')).toHaveText([...primary, '更多']);
     for (const name of ['发红包', '大乱斗', 'Roll点', '涂鸦板', '屏蔽词']) {
@@ -388,7 +388,35 @@ test('audio wraps an HTTPS URL, previews and plays on demand', async ({ page }) 
     await expect.poll(() => player.evaluate((audio: HTMLAudioElement) => audio.currentTime)).toBeGreaterThan(0);
 });
 
-test('media folding applies to audio players but not code examples', async ({ page }) => {
+test('video wraps an HTTPS link and fits narrow replies and previews', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 740 });
+    const url = 'https://samplelib.com/mp4/sample-5s-720p.mp4';
+    const source = '[video]' + url + '[/video]';
+    await openThread(page, [
+        { content_version: 0, content: '楼主' },
+        { content_version: 2, content: source },
+        { content_version: 2, content: '[video]javascript:alert(1)[/video][video]http://media.test/a.mp4[/video]' },
+    ]);
+    const player = page.locator('#f_1 video');
+    await expect(player).toHaveAttribute('src', url);
+    await expect(player).toHaveAttribute('controls', '');
+    await expect(player).toHaveJSProperty('playsInline', true);
+    await expect(player).toHaveAttribute('preload', 'none');
+    await expect(page.locator('#f_2 video')).toHaveCount(0);
+    expect(await player.evaluate(el => el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+    const input = page.getByPlaceholder('正文内容');
+    await input.fill(url);
+    await input.selectText();
+    const bar = page.getByRole('group', { name: 'BBCode 编辑栏' });
+    await bar.getByRole('button', { name: '更多' }).click();
+    await bar.getByRole('button', { name: '视频' }).click();
+    await expect(input).toHaveValue(source);
+    await page.getByRole('button', { name: '功能', exact: true }).click();
+    await page.getByText('实时预览', { exact: true }).click();
+    await expect(page.locator('.post-span video')).toHaveCount(2);
+});
+
+test('media folding applies to audio and video players but not code examples', async ({ page }) => {
     await page.addInitScript(() => {
         localStorage.setItem('no_video_mode', 'true');
         new MutationObserver(records => {
@@ -406,14 +434,17 @@ test('media folding applies to audio players but not code examples', async ({ pa
         { content_version: 3, content: '<div><VIDEO src="https://media.test/movie.mp4"></VIDEO></div>' },
         { content_version: 2, content: source },
         { content_version: 2, content: '[code]' + source + '[/code]' },
+        { content_version: 2, content: '[video]https://media.test/movie.webm[/video]' },
     ]);
     await expect(page.locator('#f_2 code')).toHaveText(source);
-    await expect(page.getByText('音视频折叠（点击展开）')).toHaveCount(2);
+    await expect(page.getByText('音视频折叠（点击展开）')).toHaveCount(3);
     await expect(page.locator('html')).not.toHaveAttribute('data-media-mounted', 'true');
     await page.locator('#f_0').getByText('音视频折叠（点击展开）').click();
     await expect(page.locator('#f_0 video')).toBeVisible();
     await page.locator('#f_1').getByText('音视频折叠（点击展开）').click();
     await expect(page.locator('#f_1 audio')).toBeVisible();
+    await page.locator('#f_3').getByText('音视频折叠（点击展开）').click();
+    await expect(page.locator('#f_3 video')).toHaveAttribute('src', 'https://media.test/movie.webm');
 });
 
 test('mixed posts fold nested BBCode audio and ignore literal or removed media', async ({ page }) => {

@@ -4,7 +4,7 @@ import { h, type VNodeChild } from 'vue'
 import type { PostDisplayOptions } from './formatPostContent'
 import { imageAttrs, safeUrl, textParts } from './postMarkup'
 
-const tags = ['b', 'i', 'u', 's', 'color', 'size', 'align', 'url', 'audio', 'img', 'emoji', 'customemoji', 'quote', 'spoiler', 'blackout', 'code']
+const tags = ['b', 'i', 'u', 's', 'color', 'size', 'align', 'url', 'audio', 'video', 'img', 'emoji', 'customemoji', 'quote', 'spoiler', 'blackout', 'code']
 
 export function escapeBBCode(value: string) {
     return value.replace(/[\\[\]]/g, '\\$&')
@@ -69,13 +69,16 @@ export function renderBBCode(source: string, options: PostDisplayOptions) {
             } else if (tag === 'url' && !insideLink) {
                 const href = safeUrl(simple ? source.slice(start.to, end.from) : attr ?? '', true)
                 result.push(href ? link(href, body()) : literal())
-            } else if (simple && tag === 'audio' && !insideLink) {
+            } else if (simple && (tag === 'audio' || tag === 'video') && !insideLink) {
                 const value = source.slice(start.to, end.from).trim()
                 const src = /^https:\/\/\S+$/i.test(value) && safeUrl(value)
                 if (src) hasMedia = true
-                result.push(src ? h('audio', {
+                result.push(src ? h(tag, {
                     src, controls: true, preload: 'none',
-                    style: { width: '260px', maxWidth: '100%', height: '36px', verticalAlign: 'middle' },
+                    playsInline: tag === 'video' ? true : undefined,
+                    style: tag === 'video'
+                        ? { width: '640px', maxWidth: '100%', maxHeight: '70vh', verticalAlign: 'middle' }
+                        : { width: '260px', maxWidth: '100%', height: '36px', verticalAlign: 'middle' },
                 }) : literal())
             } else if (simple && ['img', 'emoji', 'customemoji'].includes(tag)) {
                 const src = safeUrl(source.slice(start.to, end.from))
@@ -92,7 +95,7 @@ export function renderBBCode(source: string, options: PostDisplayOptions) {
 
     try {
         const nodes = children(parse(source, {
-            onlyAllowTags: tags, contextFreeTags: ['code', 'audio', 'img', 'emoji', 'customemoji'],
+            onlyAllowTags: tags, contextFreeTags: ['code', 'audio', 'video', 'img', 'emoji', 'customemoji'],
             caseFreeTags: true, enableEscapeTags: true,
         }), 0, false)
         return { nodes, hasMedia }
