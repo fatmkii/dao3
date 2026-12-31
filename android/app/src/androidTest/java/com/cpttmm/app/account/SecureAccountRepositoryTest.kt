@@ -262,12 +262,14 @@ class SecureAccountRepositoryTest {
             )
 
             val other = repository.saveSession(session("other")).accountId
-            val accessToken = auth.changePassword(accountId, AppDomain.PRIMARY, "old", "new")
+            var updated = ""
+            val accessToken = auth.changePassword(accountId, AppDomain.PRIMARY, "old", "new") { updated = it }
+            assertEquals("refreshed-access", updated)
             assertEquals(AccountTokens("access-other", "refresh-other"), repository.decryptedTokens(other))
 
-            assertEquals("refreshed-access", accessToken)
+            assertEquals("changed-access", accessToken)
             assertEquals(
-                AccountTokens("refreshed-access", "refreshed-refresh"),
+                AccountTokens("changed-access", "changed-refresh"),
                 repository.decryptedTokens(accountId),
             )
         }
@@ -289,6 +291,23 @@ class SecureAccountRepositoryTest {
 
         override fun decrypt(ciphertext: String, accountId: String): String =
             ciphertext.removeSuffix(":" + accountId).reversed()
+    }
+
+    @Test
+    fun lateRotationCannotOverwriteOtherAccountsOrRestoreRemovedCredentials() = runBlocking {
+        val original = session("cookie")
+        val id = repository.saveSession(original).accountId
+        val old = repository.decryptedTokens(id)!!
+        val other = repository.saveSession(session("other")).accountId
+        assertTrue(runCatching { repository.rotateSession(id, old, session("other")) }.isFailure)
+        assertEquals(AccountTokens("access-other", "refresh-other"), repository.decryptedTokens(other))
+        repository.saveSession(original.copy(accessToken = "new"))
+        repository.invalidateSession(id, old)
+        assertTrue(runCatching { repository.rotateSession(id, old, original) }.isFailure)
+        assertEquals("new", repository.decryptedTokens(id)?.accessToken)
+        repository.removeLocal(database.accountDao().accountByBinggan("cookie")!!)
+        assertTrue(runCatching { repository.rotateSession(id, old, original) }.isFailure)
+        assertNull(database.accountDao().accountByBinggan("cookie"))
     }
 
     private class RecordingApi(
@@ -320,9 +339,9 @@ class SecureAccountRepositoryTest {
             refreshedSession ?: error("not used")
 
         override suspend fun changePassword(domain: AppDomain, access: String, refresh: String, old: String, password: String): MobileSessionData {
-            assertEquals("access-cookie", access)
-            assertEquals("refresh-cookie", refresh)
-            return refreshedSession ?: error("Unexpected password change")
+            assertEquals("refreshed-access", access)
+            assertEquals("refreshed-refresh", refresh)
+            return refreshedSession!!.copy(accessToken = "changed-access", refreshToken = "changed-refresh")
         }
 
         override suspend fun logout(domain: AppDomain, refreshToken: String) {

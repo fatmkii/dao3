@@ -42,12 +42,21 @@ class ThreadReadAccess
             if (! $user) {
                 self::deny(ResponseCode::USER_NOT_FOUND, '本贴需要饼干才能查看喔');
             }
-            if ($user->binggan != $thread->created_binggan && ! $user->allowsAdmin('senior_admin')) {
+            if ($user->binggan !== $thread->created_binggan && ! $user->allowsAdmin('senior_admin')) {
                 self::deny(ResponseCode::THREAD_IS_PRIVATE, '本贴是私密主题，只有发帖者可以查看喔');
             }
         }
         if ($this->isNissined($thread) && ! $user?->allowsAdmin('super_admin')) {
             self::deny(ResponseCode::THREAD_WAS_NISSINED);
+        }
+    }
+
+    public function assertReplyAllowed(Thread $thread, User $user): void
+    {
+        $this->assertReadable($thread, $user);
+        // Private replies follow PostController, even for a senior moderator who may read the thread.
+        if ($thread->is_private && $user->binggan !== $thread->created_binggan && ! $user->allowsAdmin('super_admin')) {
+            self::deny(ResponseCode::THREAD_IS_PRIVATE);
         }
     }
 

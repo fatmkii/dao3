@@ -1174,8 +1174,12 @@ private suspend fun handleBridgeMessage(
         "changePassword" -> {
             val payload = json.optJSONObject("payload") ?: return
             val result = runCatching {
-                auth.changePassword(account.id, domain, payload.optString("old"), payload.getString("password"))
-            }.onSuccess(onAccessTokenRefreshed)
+                auth.changePassword(
+                    account.id, domain, payload.optString("old"), payload.getString("password"), onAccessTokenRefreshed,
+                )
+            }.onSuccess(onAccessTokenRefreshed).onFailure {
+                if (it is MobileSessionUnavailableException) onAuthFailure(it)
+            }
             val reply = JSONObject().put("type", "passwordResult").put("ok", result.isSuccess)
                 .put("id", payload.optString("id"))
             message.reply(reply.toString())

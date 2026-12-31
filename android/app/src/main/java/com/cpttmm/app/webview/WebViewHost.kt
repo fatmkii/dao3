@@ -486,7 +486,9 @@ class WebViewHost(
             WebBridgeMessage(
                 data = message,
                 sourceOrigin = sourceOrigin,
-                reply = { reply -> replyPort.postMessage(WebMessage(reply)) },
+                reply = { reply ->
+                    if (!destroyed && replyPort in bridgePorts) replyPort.postMessage(WebMessage(reply))
+                },
             ),
         )
     }

@@ -19,8 +19,12 @@ class ValidateWebSession
             }
             $user = null;
         }
-        if ($request->is('api/*')) {
-            if ($user && $request->is('api/login', 'api/user/register', 'api/invite/redeem', 'api/session/migrate')) {
+        if (! $user && $request->routeIs('sanctum.csrf-cookie')) {
+            // Never recreate a deleted ID while an older authenticated request can still update it.
+            $request->session()->regenerate();
+        }
+        if (str_starts_with($request->route()->uri(), 'api/')) {
+            if ($user && in_array($request->route()->uri(), ApiAuthentication::WEB_ENTRIES, true)) {
                 return response()->json(['code' => \App\Common\ResponseCode::USER_CANNOT, 'message' => '请先退出当前登录']);
             }
             if ($user && (! $request->isMethodSafe() || $request->hasHeader('X-Login-Context')) && $request->header('X-Login-Context') !== $request->session()->get('partition')) {

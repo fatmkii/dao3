@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Common\NewBingganChecker;
+use App\Common\ResponseCode;
+use App\Exceptions\RegistrationException;
 use App\Facades\GlobalSetting;
 use App\Jobs\ProcessUserCreatedLocation;
 use App\Models\User;
@@ -81,15 +83,18 @@ LUA,
         $user->created_UUID = $registrationReference;
         $user->coin = 300;
         $user->save();
+        if (! $this->markNewUser($user)) {
+            throw new RegistrationException(ResponseCode::DEFAULT, '暂时无法领取饼干，请稍后再试。');
+        }
 
         return $user;
     }
 
     public function complete(User $user, string $ip): void
     {
-        Redis::setex('reg_record_'.$ip, self::IP_COOLDOWN_SECONDS, 1);
-        $this->markNewUser($user);
-        $this->queueCreatedLocationLookup($user, $ip);
+        // The account already exists. Keep the reservation if extending its TTL fails.
+        rescue(fn () => Redis::setex('reg_record_'.$ip, self::IP_COOLDOWN_SECONDS, 1));
+        rescue(fn () => $this->queueCreatedLocationLookup($user, $ip));
     }
 
     public function markNewUser(User $user): bool

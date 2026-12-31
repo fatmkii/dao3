@@ -23,7 +23,10 @@ class Admin extends Model
         };
         static::created($revoke);
         static::updated(function (self $admin) use ($revoke) {
-            if ($admin->wasChanged(['forums', 'deleted_at'])) {
+            if ($admin->wasChanged('user_id') && ($previous = User::find($admin->getRawOriginal('user_id')))) {
+                app(\App\Services\MobileSessionService::class)->revokeAllForUser($previous, 'forums');
+            }
+            if ($admin->wasChanged(['user_id', 'forums', 'deleted_at'])) {
                 $revoke($admin);
             }
         });

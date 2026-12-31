@@ -56,14 +56,14 @@ class AuthController extends Controller
 
             WebSession::login($request, $user);
 
-            ProcessUserActive::dispatch(
+            ProcessUserActive::afterAuthentication(
                 [
                     'binggan' => $user->binggan,
                     'user_id' => $user->id,
                     'active' => '用户导入了饼干',
                     'content' => $request->ip(),
                 ]
-            )->afterCommit();
+            );
 
             return response()->json(
                 [
@@ -96,10 +96,11 @@ class AuthController extends Controller
 
         return DB::transaction(function () use ($request, $input) {
             $user = User::where('binggan', $input['binggan'])->lockForUpdate()->first();
-            $token = PersonalAccessToken::findToken($input['legacy_token']);
+            $candidate = PersonalAccessToken::findToken($input['legacy_token']);
+            $token = $user && $candidate ? $user->tokens()->whereKey($candidate->id)->lockForUpdate()->first() : null;
             if (! $user || $user->binggan !== $input['binggan'] || ! $user->loginAllowed()
                 || ! $token || $token->client_type !== 'web' || $token->mobile_session_id
-                || ! $user->tokens()->whereKey($token->id)->lockForUpdate()->exists()
+                || ! hash_equals($token->token, $candidate->token)
                 || ! $token->created_at?->gt(now()->subMinutes(43200))
                 || ($token->expires_at && $token->expires_at->lte(now()))
                 || ! collect($user->tokenAbilities())->every(fn ($ability) => $token->can($ability))) {
@@ -121,7 +122,10 @@ class AuthController extends Controller
 
     public function logoutAll(Request $request)
     {
-        $this->sessions->revokeAllForUser($request->user(), 'logout-all');
+        DB::transaction(function () use ($request) {
+            [$user] = $this->sessions->lockAuthenticatedUser($request);
+            $this->sessions->revokeAllForUser($user, 'logout-all');
+        });
         if ($request->hasSession()) {
             WebSession::logout($request);
         }
@@ -138,14 +142,9 @@ class AuthController extends Controller
         ])->validate();
 
         return DB::transaction(function () use ($request, $input) {
-            $user = User::lockForUpdate()->findOrFail($request->user()->id);
-            $token = $request->user()->currentAccessToken();
-            $web = $token instanceof \Laravel\Sanctum\TransientToken;
-            abort_unless($user->loginAllowed() && ($web ? WebSession::valid($request, $user)
-                : $token instanceof PersonalAccessToken && $user->tokens()->whereKey($token->id)->where('expires_at', '>', now())->lockForUpdate()->exists()), 401);
-            $native = $request->is('api/mobile/password');
+            [$user, $previous] = $this->sessions->lockAuthenticatedUser($request);
+            $native = $request->routeIs('mobile.password');
             if ($native) {
-                $previous = $user->mobileSessions()->whereKey($token->mobile_session_id)->whereNull('revoked_at')->where('idle_expires_at', '>', now())->lockForUpdate()->first();
                 [$id,$secret] = array_pad(explode('.', $input['refresh_token'] ?? '', 2), 2, '');
                 abort_unless($previous && $id === $previous->id && hash_equals($previous->refresh_token_hash, hash('sha256', $secret)), 401);
             }
@@ -157,10 +156,10 @@ class AuthController extends Controller
             $user->save();
             $this->sessions->revokeAllForUser($user, 'password');
             $data = $native ? $this->sessions->replacement($previous) : null;
-            if ($web) {
-                WebSession::login($request, $user, true);
+            if (! $previous) {
+                DB::afterCommit(fn () => WebSession::login($request, $user, true));
             }
-            ProcessUserActive::dispatch(['binggan' => $user->binggan, 'user_id' => $user->id, 'active' => '用户更新了密码', 'content' => '密码已更新'])->afterCommit();
+            ProcessUserActive::afterAuthentication(['binggan' => $user->binggan, 'user_id' => $user->id, 'active' => '用户更新了密码', 'content' => '密码已更新']);
 
             return response()->json(['code' => ResponseCode::SUCCESS, 'message' => '密码已更新，其他登录已撤销', 'data' => $data]);
         });

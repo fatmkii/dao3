@@ -6,8 +6,11 @@ use App\Exceptions\MobileSessionException;
 use App\Models\MobileSession;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Sanctum\TransientToken;
 
 class MobileSessionService
 {
@@ -64,7 +67,7 @@ class MobileSessionService
                 'last_used_at' => $now,
                 'idle_expires_at' => $now->addDays(self::IDLE_DAYS),
             ])->save();
-            $session->accessTokens()->delete();
+            $this->deleteAccessTokens($session);
 
             return $this->sessionPayload($session->setRelation('user', $user), $newSecret);
         });
@@ -93,29 +96,43 @@ class MobileSessionService
         });
     }
 
+    // Called inside the transaction for password changes, transfers and global logout.
+    /** @return array{User, ?MobileSession} */
+    public function lockAuthenticatedUser(Request $request): array
+    {
+        $actor = $request->user();
+        $user = User::lockForUpdate()->findOrFail($actor->id);
+        abort_unless($user->loginAllowed(), 401);
+        $token = $actor->currentAccessToken();
+        if ($token instanceof TransientToken) {
+            abort_unless($request->hasSession() && WebSession::valid($request, $user), 401);
+            $handler = $request->session()->getHandler();
+            if ($handler instanceof WebSessionHandler) {
+                abort_unless($handler->lockActive($request->session()->getId()), 401);
+            }
+        } else {
+            abort_unless($token instanceof PersonalAccessToken && $token->client_type === 'android', 401);
+            $session = $user->mobileSessions()->whereKey($token->mobile_session_id)->lockForUpdate()->first();
+            $access = $user->tokens()->whereKey($token->id)->where('client_type', 'android')
+                ->where('mobile_session_id', $token->mobile_session_id)->lockForUpdate()->first();
+            abort_unless($session && ! $session->revoked_at && $session->idle_expires_at->isFuture()
+                && $access?->expires_at?->isFuture() && hash_equals($access->token, $token->token), 401);
+        }
+
+        return [$user, $session ?? null];
+    }
+
     public function revokeAllForUser(User $user, string $reason = 'ban', ?int $operatorId = null): void
     {
-        $audit = ['user_id' => $user->id, 'operator_id' => $operatorId ?? auth()->id(), 'reason' => $reason];
+        $audit = ['result' => 'success', 'user_id' => $user->id, 'operator_id' => $operatorId ?? auth()->id(), 'reason' => $reason];
         DB::transaction(function () use ($user, $audit) {
             $locked = User::lockForUpdate()->findOrFail($user->id);
             $locked->increment('web_session_version');
             $user->web_session_version = $locked->web_session_version;
             $user->syncOriginalAttribute('web_session_version');
-            $this->revokeForUserExcept($user, null);
+            $user->mobileSessions()->whereNull('revoked_at')->update(['revoked_at' => now()]);
             $user->tokens()->whereIn('client_type', ['web', 'android'])->delete();
-            DB::afterCommit(fn () => \Illuminate\Support\Facades\Log::info('Account sessions revoked', $audit));
-        });
-    }
-
-    public function revokeForUserExcept(User $user, ?string $retainedSessionId): void
-    {
-        DB::transaction(function () use ($user, $retainedSessionId) {
-            MobileSession::query()
-                ->where('user_id', $user->id)
-                ->when($retainedSessionId, fn ($query) => $query->where('id', '!=', $retainedSessionId))
-                ->lockForUpdate()
-                ->get()
-                ->each(fn (MobileSession $session) => $this->revoke($session));
+            DB::afterCommit(fn () => rescue(fn () => \Illuminate\Support\Facades\Log::info('Account sessions revoked', $audit), report: false));
         });
     }
 
@@ -153,7 +170,14 @@ class MobileSessionService
     private function revoke(MobileSession $session): void
     {
         $session->forceFill(['revoked_at' => now()])->save();
-        $session->accessTokens()->delete();
+        $this->deleteAccessTokens($session);
+    }
+
+    private function deleteAccessTokens(MobileSession $session): void
+    {
+        $session->accessTokens()->where('client_type', 'android')
+            ->where('tokenable_type', (new User)->getMorphClass())
+            ->where('tokenable_id', $session->user_id)->delete();
     }
 
     private function parseRefreshToken(string $refreshToken): array

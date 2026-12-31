@@ -57,8 +57,7 @@ class RegistrationInviteController extends Controller
 
         try {
             $user = $this->invites->redeem($validated['invite_code'], $request->ip());
-            $request->attributes->set('new_binggan', $user->binggan);
-            \App\Services\WebSession::login($request, $user);
+            \App\Services\WebSession::loginNewAccount($request, $user);
             $data = ['binggan' => $user->binggan];
         } catch (RegistrationException $exception) {
             return response()->json([

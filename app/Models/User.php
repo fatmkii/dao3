@@ -125,16 +125,16 @@ class User extends Authenticatable
     public function managedForumIds(): array
     {
         $forums = $this->AdminPermissions?->forums;
-        if (! is_array($forums)) {
+        if (! is_array($forums) || ! array_is_list($forums)) {
             return [];
         }
 
-        return array_values(array_filter($forums, fn ($id) => is_int($id) || (is_string($id) && ctype_digit($id))));
+        return array_values(array_map('intval', array_filter($forums, fn ($id) => is_int($id) || (is_string($id) && ctype_digit($id)))));
     }
 
     public function managesForum(int $forumId, string $ability = 'forum_admin'): bool
     {
-        return $this->allowsAdmin($ability) && in_array($forumId, $this->managedForumIds());
+        return $this->allowsAdmin($ability) && in_array($forumId, $this->managedForumIds(), true);
     }
 
     public function passwordMatches(?string $password): bool
@@ -176,7 +176,7 @@ class User extends Authenticatable
 
     public function adminForums(): Attribute
     {
-        return Attribute::make(get: fn () => $this->AdminPermissions?->forums ?? []);
+        return Attribute::make(get: fn () => $this->managedForumIds());
     }
 
 

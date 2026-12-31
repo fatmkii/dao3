@@ -47,8 +47,7 @@ export const commonAlova = createAlova({
             method.config.headers.Authorization = 'Bearer ' + token
             method.config.credentials = 'omit'
         } else {
-            const context = loginContext()
-            if (context) method.config.headers['X-Login-Context'] = context
+            method.config.headers['X-Login-Context'] = loginContext() ?? 'anonymous'
             if (!['GET', 'HEAD'].includes(method.type)) {
                 method.config.headers['X-XSRF-TOKEN'] = await csrf()
                 if (sessionBlocked()) throw new Error('登录已变化')

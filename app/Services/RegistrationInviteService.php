@@ -73,10 +73,6 @@ class RegistrationInviteService
             $invite->used_at = $claimedAt;
             $invite->save();
 
-            if (! $this->registration->markNewUser($user)) {
-                throw new RegistrationException(ResponseCode::DEFAULT, '暂时无法领取饼干，请稍后再试。');
-            }
-
             return $user;
         }, 3);
 

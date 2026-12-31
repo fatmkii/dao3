@@ -56,7 +56,10 @@ class PostController extends Controller
             ]);
         }
 
-        $forum = Forum::find($request->forum_id);
+        if ($thread->forum_id != $request->forum_id) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['forum_id' => '板块与主题不符']);
+        }
+        $forum = Forum::find($thread->forum_id);
         if (!$forum) {
             return response()->json([
                 'code' => ResponseCode::FORUM_NOT_FOUND,
@@ -67,7 +70,7 @@ class PostController extends Controller
         //确认是否冒充管理员发帖
         if (
             $request->post_with_admin == true &&
-            ($thread->forum_id != $request->forum_id || ! $user->managesForum($thread->forum_id))
+            ! $user->managesForum($thread->forum_id)
         ) {
             return response()->json(
                 [
@@ -99,7 +102,7 @@ class PostController extends Controller
 
         //判断是否私密主题 
         if ($thread->is_private == true) {
-            if ($user->binggan != $thread->created_binggan && ! $user->allowsAdmin('super_admin')) {
+            if ($user->binggan !== $thread->created_binggan && ! $user->allowsAdmin('super_admin')) {
                 return response()->json([
                     'code' => ResponseCode::THREAD_IS_PRIVATE,
                     'message' => '本贴是私密主题，只有发帖者可以查看喔',
@@ -113,9 +116,6 @@ class PostController extends Controller
             $recordingService = app(\App\Services\PostRecordingService::class);
             if ($request->filled('recording_id')) {
                 $recordingService->requireThread($request);
-                if ($thread->forum_id != $request->forum_id) {
-                    throw \Illuminate\Validation\ValidationException::withMessages(['forum_id' => '板块与主题不符']);
-                }
             }
             $recording = $recordingService->lockAttachment($request);
             $post = Post::create([
@@ -270,7 +270,7 @@ class PostController extends Controller
     private function readablePostThread(Request $request, int $threadId): Thread|JsonResponse
     {
         $CurrentThread = Thread::find($threadId);
-        if (!$CurrentThread || $CurrentThread->is_delay == 1) {
+        if (!$CurrentThread || $CurrentThread->is_delay == 1 || ($CurrentThread->is_deleted && ! $request->user()->allowsAdmin('super_admin'))) {
             return response()->json([
                 'code' => ResponseCode::THREAD_NOT_FOUND,
                 'message' => ResponseCode::$codeMap[ResponseCode::THREAD_NOT_FOUND],
@@ -334,7 +334,7 @@ class PostController extends Controller
                     'message' => '本贴需要饼干才能查看喔',
                 ]);
             }
-            if ($user->binggan != $CurrentThread->created_binggan && ! $user->allowsAdmin('super_admin')) {
+            if ($user->binggan !== $CurrentThread->created_binggan && ! $user->allowsAdmin('super_admin')) {
                 return response()->json([
                     'code' => ResponseCode::THREAD_IS_PRIVATE,
                     'message' => '本贴是私密主题，只有发帖者可以查看喔',
@@ -435,9 +435,9 @@ class PostController extends Controller
 
         $user = $request->user();
 
-        $post = Post::suffix(intval($request->thread_id / 10000))->find($id);
+        $post = Post::suffix(intval($request->thread_id / 10000))->where('thread_id', $request->thread_id)->find($id);
         //判断删帖操作者饼干和post饼干是否相同
-        if ($post->created_binggan != $user->binggan) {
+        if (! $post || $post->created_binggan !== $user->binggan) {
             return response()->json(
                 [
                     'code' => ResponseCode::USER_UNAUTHORIZED,
@@ -518,9 +518,9 @@ class PostController extends Controller
 
         $user= $request->user();
 
-        $post = Post::suffix(intval($request->thread_id / 10000))->find($id);
+        $post = Post::suffix(intval($request->thread_id / 10000))->where('thread_id', $request->thread_id)->find($id);
         //判断删帖操作者饼干和post饼干是否相同
-        if ($post->created_binggan != $user->binggan) {
+        if (! $post || $post->created_binggan !== $user->binggan) {
             return response()->json(
                 [
                     'code' => ResponseCode::USER_UNAUTHORIZED,
@@ -608,6 +608,12 @@ class PostController extends Controller
         ]);
 
         $user = $request->user();
+
+        $thread = Thread::find($request->thread_id);
+        if (! $thread || $thread->is_delay || $thread->is_deleted || $thread->forum_id != $request->forum_id) {
+            \App\Services\ThreadReadAccess::deny(ResponseCode::THREAD_NOT_FOUND);
+        }
+        app(\App\Services\ThreadReadAccess::class)->assertReplyAllowed($thread, $user);
 
         //生成roll点结果
         $roll_result_arr = array();

@@ -1,6 +1,6 @@
 import { useAndroidAppBridge } from '@/composables/useAndroidAppBridge'
 import { isAndroidApp } from '@/js/androidAuth'
-import { notifyLoginChange } from '@/js/webSession'
+import { endLocalSession, notifyLoginChange } from '@/js/webSession'
 
 export function userLogout() {
     if (isAndroidApp()) {
@@ -8,6 +8,6 @@ export function userLogout() {
         return
     }
     notifyLoginChange()
-    window.dispatchEvent(new Event('forum-session-ended'))
+    endLocalSession()
     window.location.assign('/')
 }

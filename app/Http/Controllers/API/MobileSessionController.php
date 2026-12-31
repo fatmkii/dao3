@@ -54,12 +54,12 @@ class MobileSessionController extends Controller
                 $validated['device_name'],
                 $validated['app_version'],
             );
-            ProcessUserActive::dispatch([
+            ProcessUserActive::afterAuthentication([
                 'binggan' => $user->binggan,
                 'user_id' => $user->id,
                 'active' => '用户导入了饼干',
                 'content' => $request->ip(),
-            ])->afterCommit();
+            ]);
 
             return response()->json([
                 'code' => ResponseCode::SUCCESS,
@@ -194,7 +194,7 @@ class MobileSessionController extends Controller
 
     private function validate(Request $request, array $rules): array
     {
-        $validator = Validator::make($request->all(), $rules);
+        $validator = Validator::make($request->isMethodSafe() ? $request->query() : $request->post(), $rules);
         if ($validator->fails()) {
             throw new HttpResponseException(response()->json([
                 'code' => 422,

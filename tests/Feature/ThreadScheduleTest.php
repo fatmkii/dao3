@@ -226,6 +226,23 @@ class ThreadScheduleTest extends TestCase
         }
     }
 
+    public function test_only_the_author_can_withdraw_and_receive_a_single_refund(): void
+    {
+        $thread = new Thread;
+        $thread->forceFill([
+            'created_binggan' => $this->author->binggan, 'forum_id' => $this->forum->id,
+            'is_delay' => 1, 'is_private' => true, 'title' => '预约主题',
+        ])->save();
+        $path = '/api/threads/delay/'.$thread->id;
+        $other = User::factory()->create(['coin' => 123]);
+        $this->browser($other)->deleteJson($path)->assertJsonPath('code', \App\Common\ResponseCode::USER_CANNOT);
+        $this->assertTrue($thread->fresh()->is_delay);
+        $this->assertEquals(123, $other->fresh()->coin);
+        $this->browser($this->author)->deleteJson($path)->assertJsonPath('code', 200);
+        $this->browser($this->author)->deleteJson($path)->assertJsonPath('code', \App\Common\ResponseCode::USER_CANNOT);
+        $this->assertEquals(100500, $this->author->fresh()->coin);
+    }
+
     public function test_hongbao_loudspeaker_follows_schedule_and_is_removed_on_withdrawal(): void
     {
         // Isolate existing hongbao schema/model issues: migrations omit pic_url,

@@ -22,6 +22,13 @@ async function mockAccount(page: Page, admin = 0) {
 }
 
 test('a guest claims a binggan from the direct invite page and signs in', async ({ page }) => {
+    await page.addInitScript(() => {
+        const original = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+            if (key === 'web-login-changed') throw new DOMException('Full', 'QuotaExceededError');
+            original.call(this, key, value);
+        };
+    });
     let session: string | null = null;
     await mockSession(page, () => session);
     await mockAccount(page);

@@ -17,19 +17,19 @@ class CustomAccountService
     }
 
     public function create(
-        User $origin,
+        \Illuminate\Http\Request $request,
         string $binggan,
         string $password,
         bool $transfer,
-        string $ip,
     ): User {
+        $ip = $request->ip();
+        $origin = $request->user();
         if (User::where('binggan', $binggan)->exists()) {
             throw new CustomAccountExistsException;
         }
 
-        $created = DB::transaction(function () use ($origin, $binggan, $password, $transfer, $ip) {
-            $origin = User::lockForUpdate()->findOrFail($origin->id);
-            abort_unless($origin->loginAllowed(), 401);
+        $created = DB::transaction(function () use ($request, $binggan, $password, $transfer, $ip) {
+            [$origin] = $this->sessions->lockAuthenticatedUser($request);
             $new = new User;
             $new->binggan = $binggan;
             $new->created_ip = $ip;

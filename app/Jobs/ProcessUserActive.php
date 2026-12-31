@@ -27,6 +27,14 @@ class ProcessUserActive implements ShouldQueue
         $this->user_active = $user_active;
     }
 
+    public static function afterAuthentication(array $activity): void
+    {
+        // Queue failures after commit cannot undo a password change or a token rotation.
+        \Illuminate\Support\Facades\DB::afterCommit(static fn () => rescue(
+            static fn () => \Illuminate\Support\Facades\Bus::dispatch(new self($activity))
+        ));
+    }
+
     /**
      * Execute the job.
      *

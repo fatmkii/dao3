@@ -124,14 +124,20 @@ class RegistrationInviteTest extends TestCase
         $this->assertDatabaseHas('registration_invites', ['invite_code' => $newCode, 'email' => $email]);
     }
 
-    public function test_consumed_invite_still_delivers_credential_if_session_insert_fails(): void
+    public static function sessionWriteFailures(): array
+    {
+        return [['insert into'], ['delete from']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('sessionWriteFailures')]
+    public function test_consumed_invite_still_delivers_credential_if_session_rotation_fails(string $operation): void
     {
         config(['session.driver' => 'database']);
         $this->app->forgetInstance('session.store');
         $invite = $this->createInvite();
         $this->browser();
-        DB::connection()->beforeExecuting(function ($sql) {
-            if (str_starts_with($sql, 'insert into `sessions`')) {
+        DB::connection()->beforeExecuting(function ($sql) use ($operation) {
+            if (str_starts_with($sql, $operation.' `sessions`')) {
                 throw new RuntimeException('Session unavailable');
             }
         });
@@ -143,7 +149,7 @@ class RegistrationInviteTest extends TestCase
         $this->redisKeys[] = 'new_user_'.$data['binggan'];
         $this->assertSame($invite->fresh()->binggan, $data['binggan']);
         $this->assertTrue($invite->fresh()->is_used);
-        $this->assertDatabaseCount('personal_access_tokens', 0);
+        $this->assertSame(0, PersonalAccessToken::count());
     }
 
     public function test_redeems_on_a_closed_calendar_day_and_preserves_ordinary_ip_and_fingerprint_records(): void

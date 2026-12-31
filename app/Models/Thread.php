@@ -98,7 +98,7 @@ class Thread extends ModelWithSuffix
     public function isYourThread(): Attribute
     {
         if ($this->binggan) {
-            if ($this->binggan == $this->created_binggan) {
+            if ($this->binggan === $this->created_binggan) {
                 return Attribute::make(get: fn () => true);
             } else {
                 return Attribute::make(get: fn () => false);

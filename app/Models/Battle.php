@@ -88,7 +88,7 @@ class Battle extends Model
     public function getIsYourBattleAttribute()
     {
         if ($this->binggan) {
-            if ($this->binggan == $this->created_binggan) {
+            if ($this->binggan === $this->created_binggan) {
                 return true;
             } else {
                 return false;
@@ -99,7 +99,7 @@ class Battle extends Model
     public function getYouAreChallengerAttribute()
     {
         if ($this->binggan) {
-            if ($this->binggan == $this->challenger_binggan) {
+            if ($this->binggan === $this->challenger_binggan) {
                 return true;
             } else {
                 return false;

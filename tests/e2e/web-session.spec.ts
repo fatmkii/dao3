@@ -181,3 +181,42 @@ test('cancelling logout preserves a draft and confirmation sends one request', a
     await expect(page.getByPlaceholder('请输入饼干')).toBeVisible()
     expect(logouts).toBe(1)
 })
+
+test('a second storage change supersedes the pending session probe', async ({ page }) => {
+    await mockPage(page)
+    await session(page, () => 'original')
+    await page.goto('/thread/10001/1')
+    await page.getByPlaceholder('正文内容').fill('不能交给新账号')
+    let release!: () => void
+    const pending = new Promise<void>(resolve => { release = resolve })
+    let probes = 0
+    await page.route('**/api/session', async route => {
+        const partition = ++probes === 1 ? 'original' : 'new'
+        if (partition === 'original') await pending
+        await route.fulfill({ json: { code: 200, data: { authenticated: true, partition, migration_open: true } } })
+    })
+    const notify = () => page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'web-login-changed' })))
+    await notify()
+    await expect.poll(() => probes).toBe(1)
+    await notify()
+    release()
+    await expect(page.getByRole('button', { name: '刷新页面' })).toHaveCount(1)
+    await expect(page.locator('textarea[readonly]')).toHaveValue('不能交给新账号')
+    expect(probes).toBe(2)
+})
+
+for (const confirmed of [true, false]) {
+    test('only an explicit migration rejection clears legacy credentials, confirmed=' + confirmed, async ({ page }) => {
+        await mockPage(page)
+        await legacy(page)
+        await session(page, () => null)
+        await page.route('**/sanctum/csrf-cookie', route => route.fulfill({ status: 204 }))
+        await page.route('**/api/session/migrate', route => route.fulfill(confirmed
+            ? { status: 401, json: { code: 21401 } }
+            : { status: 401, body: 'Proxy authentication required' }))
+        await page.goto('/')
+        if (confirmed) await expect(page.getByPlaceholder('请输入饼干')).toBeVisible()
+        else await expect(page.getByText('未能确认登录状态，点击重试')).toBeVisible()
+        expect(await page.evaluate(() => localStorage.getItem('Token'))).toBe(confirmed ? null : 'test-pat')
+    })
+}

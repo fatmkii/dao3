@@ -505,43 +505,31 @@ class ThreadController extends Controller
     //撤回延时发送的主题
     public function delay_thread_withdraw(Request $request, $Thread_id)
     {
-        $CurrentThread = Thread::find($Thread_id);
+        return DB::transaction(fn () => $this->withdrawScheduledThread($request->user()->id, $Thread_id));
+    }
+
+    private function withdrawScheduledThread(int $userId, $Thread_id)
+    {
+        $user = \App\Models\User::lockForUpdate()->findOrFail($userId);
+        $CurrentThread = Thread::lockForUpdate()->find($Thread_id);
         if (!$CurrentThread) {
             return response()->json([
                 'code' => ResponseCode::THREAD_NOT_FOUND,
                 'message' => ResponseCode::$codeMap[ResponseCode::THREAD_NOT_FOUND],
             ]);
         }
-        //确认是否确实是延迟主题
-        if ($CurrentThread->is_delay != 1) {
+        if (! $CurrentThread->is_delay || $CurrentThread->is_deleted || $CurrentThread->created_binggan !== $user->binggan) {
             return response()->json([
                 'code' => ResponseCode::USER_CANNOT,
                 'message' => ResponseCode::$codeMap[ResponseCode::USER_CANNOT],
             ]);
         }
 
-        $user = $request->user();
-        //只有主题发起者才能撤回主题
-        // if ($CurrentThread->created_binggan != $user->binggan) {
-        //     return response()->json([
-        //         'code' => ResponseCode::USER_CANNOT,
-        //         'message' => ResponseCode::$codeMap[ResponseCode::USER_CANNOT],
-        //         'user' => $user,
-        //     ]);
-        // }
-
-        try {
-            DB::beginTransaction();
-            $CurrentThread->is_deleted = 1;
-            $CurrentThread->is_delay = 0;
-            $CurrentThread->save();
-            if ($CurrentThread->hongbao_id !== null) {
-                Loudspeaker::where('thread_id', $CurrentThread->id)->where('sub_id', 1)->delete();
-            }
-            DB::commit();
-        } catch (Exception $e) {
-            DB::rollback();
-            throw $e;
+        $CurrentThread->is_deleted = 1;
+        $CurrentThread->is_delay = 0;
+        $CurrentThread->save();
+        if ($CurrentThread->hongbao_id !== null) {
+            Loudspeaker::where('thread_id', $CurrentThread->id)->where('sub_id', 1)->delete();
         }
 
         //退回发主题用户的olo
@@ -623,7 +611,7 @@ class ThreadController extends Controller
 
         $user = $request->user();
         //只有主题发起者才能改标题颜色
-        if ($CurrentThread->created_binggan != $user->binggan) {
+        if ($CurrentThread->created_binggan !== $user->binggan) {
             return response()->json([
                 'code' => ResponseCode::USER_CANNOT,
                 'message' => ResponseCode::$codeMap[ResponseCode::USER_CANNOT],

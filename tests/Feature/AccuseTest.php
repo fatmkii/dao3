@@ -66,6 +66,18 @@ class AccuseTest extends TestCase
         ]));
     }
 
+    public function test_pending_reports_move_with_the_thread(): void
+    {
+        $this->createAccuseForPost($this->post);
+        $forum = $this->forum->replicate();
+        $forum->name = '新板块';
+        $forum->save();
+        $this->browser(User::factory()->admin()->create())->postJson('/api/admin/transfer_thread', [
+            'thread_id' => $this->thread->id, 'forum_id' => $forum->id, 'nissin_clear' => false,
+        ])->assertJsonPath('code', ResponseCode::SUCCESS);
+        $this->assertSame($forum->id, Accuse::sole()->forum_id);
+    }
+
     public function test_user_can_create_accuse_and_list_is_anonymous(): void
     {
         Sanctum::actingAs($this->reporter);

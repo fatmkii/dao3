@@ -216,7 +216,7 @@ class UserController extends Controller
                     'user_id' => '0',
                     'binggan' => 'none',
                     'active' => '怀疑有人用脚本申请饼干',
-                    'content' => sprintf('ip:%s  UUID:%s', $request->ip(), $created_UUID),
+                    'content' => 'ip:' . $request->ip(),
                 ]
             );
             return response()->json([
@@ -241,6 +241,14 @@ class UserController extends Controller
                     '。因为此申请码已被锁定，请联络管理员解锁：Bombaxceiba@protonmail.com，' .
                     '附带此代码：' . $created_UUID_short,
                 'uuid' => $created_UUID_short,
+            ]);
+        }
+
+        $reservation = $this->registration->reserveIpCooldown($request->ip());
+        if (! $reservation) {
+            return response()->json([
+                'code' => ResponseCode::USER_REGISTER_FAIL,
+                'message' => ResponseCode::$codeMap[ResponseCode::USER_REGISTER_FAIL],
             ]);
         }
 
@@ -270,13 +278,13 @@ class UserController extends Controller
             }
 
             DB::commit();
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollback();
+            $this->registration->cancelIpCooldownReservation($request->ip(), $reservation);
             throw $e;
         }
-        $request->attributes->set('new_binggan', $user->binggan);
-        \App\Services\WebSession::login($request, $user);
         $this->registration->complete($user, $request->ip());
+        \App\Services\WebSession::loginNewAccount($request, $user);
 
         return response()->json(
             [
@@ -302,7 +310,10 @@ class UserController extends Controller
         ]);
 
         $user = $request->user();
-        $post_target = Post::suffix(intval($request->thread_id / 10000))->find($request->post_id);
+        $post_target = Post::suffix(intval($request->thread_id / 10000))->where('thread_id', $request->thread_id)->find($request->post_id);
+        if (! $post_target || $post_target->Thread?->forum_id != $request->forum_id) {
+            return response()->json(['code' => ResponseCode::POST_NOT_FOUND, 'message' => ResponseCode::$codeMap[ResponseCode::POST_NOT_FOUND]]);
+        }
         $user_target = User::where('binggan', $post_target->created_binggan)->first();
 
         //判断对象用户饼干是否存在
@@ -313,7 +324,7 @@ class UserController extends Controller
             ]);
         }
         //判断用户饼干和对象饼干是否一致
-        if ($user_target->binggan == $user->binggan) {
+        if ($user_target->binggan === $user->binggan) {
             return response()->json([
                 'code' => ResponseCode::DEFAULT,
                 'message' => '给自己打赏是想给税收做贡献吗？',
@@ -1498,19 +1509,18 @@ class UserController extends Controller
     //新建自定义饼干（包含转移饼干）
     public function create_custom(Request $request)
     {
-        $validated = $request->validate([
+        $validated = validator($request->post(), [
             'binggan_apply' => 'required|string|alpha_dash|max:16|min:7',
             'password' => 'required|string|alpha_dash|max:20|min:7',
             'transfer_binggan' => 'required|boolean',
-        ]);
+        ])->validate();
 
         try {
             $created = $this->customAccounts->create(
-                $request->user(),
+                $request,
                 $validated['binggan_apply'],
                 $validated['password'],
                 $validated['transfer_binggan'],
-                $request->ip(),
             );
         } catch (CustomAccountExistsException) {
             return response()->json([

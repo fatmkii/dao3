@@ -279,6 +279,33 @@ class MobileSessionTest extends TestCase
         }
     }
 
+    public function test_native_password_change_requires_matching_credentials_and_preserves_both_sessions_on_failure(): void
+    {
+        $current = $this->login();
+        $other = $this->login();
+        $this->withToken($current['access_token'])->postJson('/api/mobile/password', [
+            'refresh_token' => $other['refresh_token'], 'new_password' => 'new_password',
+        ])->assertUnauthorized();
+        $this->assertNull($this->user->refresh()->password);
+        $this->assertSame(0, $this->user->web_session_version);
+        foreach ([$current, $other] as $session) {
+            $this->postJson('/api/mobile/token/refresh', ['refresh_token' => $session['refresh_token']])->assertOk();
+        }
+    }
+
+    public function test_permanent_ban_then_unban_does_not_restore_old_sessions(): void
+    {
+        $mobile = $this->login();
+        $this->user->forceFill(['locked_count' => 3])->save();
+        $this->user->createToken('web');
+        app(\App\Services\UserLockService::class)->lock($this->user);
+        $this->assertTrue($this->user->is_banned);
+        $this->user->forceFill(['is_banned' => false])->save();
+        $this->assertSame(1, $this->user->refresh()->web_session_version);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+        $this->postJson('/api/mobile/token/refresh', ['refresh_token' => $mobile['refresh_token']])->assertUnauthorized();
+    }
+
     public function test_native_password_change_rotates_both_credentials(): void
     {
         $old = $this->login();

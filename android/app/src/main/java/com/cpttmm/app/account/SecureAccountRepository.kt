@@ -58,8 +58,19 @@ class SecureAccountRepository(
         dao.updateAlias(accountId, AccountAliasPolicy.requireValid(alias))
     }
 
-    suspend fun invalidateSession(accountId: String) {
-        dao.deleteSecrets(accountId)
+    // Delayed network responses must not recreate a removed account or replace a new login.
+    suspend fun rotateSession(accountId: String, expected: AccountTokens, session: MobileSessionData) =
+        database.withTransaction {
+            if (dao.accountByBinggan(session.binggan)?.id != accountId || decryptedTokens(accountId) != expected) {
+                throw MissingAccountSecretsException()
+            }
+            saveSession(session)
+        }
+
+    suspend fun invalidateSession(accountId: String, expected: AccountTokens? = null) {
+        database.withTransaction {
+            if (expected == null || decryptedTokens(accountId) == expected) dao.deleteSecrets(accountId)
+        }
     }
 
     suspend fun removeOffline(account: AccountEntity) = database.withTransaction {

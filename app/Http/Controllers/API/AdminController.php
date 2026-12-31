@@ -257,7 +257,7 @@ class AdminController extends Controller
 
         $user = $request->user();
 
-        $post = Post::suffix(intval($request->thread_id / 10000))->find($post_id);
+        $post = Post::suffix(intval($request->thread_id / 10000))->where('thread_id', $request->thread_id)->find($post_id);
         if (!$post) {
             return response()->json([
                 'code' => ResponseCode::POST_NOT_FOUND,
@@ -275,7 +275,7 @@ class AdminController extends Controller
 
         //确认是否拥有该版面的管理员权限
         if (
-            ! ($user->managesForum($post->forum_id))
+            ! $post->Thread || ! ($user->managesForum($post->Thread->forum_id))
         ) {
             return response()->json(
                 [
@@ -373,7 +373,7 @@ class AdminController extends Controller
 
         $user = $request->user();
 
-        $post = Post::suffix(intval($request->thread_id / 10000))->find($post_id);
+        $post = Post::suffix(intval($request->thread_id / 10000))->where('thread_id', $request->thread_id)->find($post_id);
         if (!$post) {
             return response()->json([
                 'code' => ResponseCode::POST_NOT_FOUND,
@@ -383,7 +383,7 @@ class AdminController extends Controller
 
         //确认是否拥有该版面的管理员权限
         if (
-            ! ($user->managesForum($post->forum_id))
+            ! $post->Thread || ! ($user->managesForum($post->Thread->forum_id))
         ) {
             return response()->json(
                 [
@@ -450,7 +450,7 @@ class AdminController extends Controller
 
         $user = $request->user();
 
-        $post = Post::suffix(intval($request->thread_id / 10000))->find($request->post_id);
+        $post = Post::suffix(intval($request->thread_id / 10000))->where('thread_id', $request->thread_id)->find($request->post_id);
         if (!$post) {
             return response()->json([
                 'code' => ResponseCode::POST_NOT_FOUND,
@@ -460,7 +460,7 @@ class AdminController extends Controller
 
         //确认是否拥有该版面的管理员权限
         if (
-            ! ($user->managesForum($post->forum_id))
+            ! $post->Thread || ! ($user->managesForum($post->Thread->forum_id))
         ) {
             return response()->json(
                 [
@@ -577,7 +577,7 @@ class AdminController extends Controller
 
         $user = $request->user();
 
-        $post = Post::suffix(intval($request->thread_id / 10000))->find($request->post_id);
+        $post = Post::suffix(intval($request->thread_id / 10000))->where('thread_id', $request->thread_id)->find($request->post_id);
         if (!$post) {
             return response()->json([
                 'code' => ResponseCode::POST_NOT_FOUND,
@@ -587,7 +587,7 @@ class AdminController extends Controller
 
         //确认是否拥有该版面的管理员权限
         if (
-            ! ($user->managesForum($post->forum_id, 'admin'))
+            ! $post->Thread || ! ($user->managesForum($post->Thread->forum_id, 'admin'))
         ) {
             return response()->json(
                 [
@@ -669,7 +669,7 @@ class AdminController extends Controller
 
         $user = $request->user();
 
-        $post = Post::suffix(intval($request->thread_id / 10000))->find($request->post_id);
+        $post = Post::suffix(intval($request->thread_id / 10000))->where('thread_id', $request->thread_id)->find($request->post_id);
         if (!$post) {
             return response()->json([
                 'code' => ResponseCode::POST_NOT_FOUND,
@@ -679,7 +679,7 @@ class AdminController extends Controller
 
         //确认是否拥有该版面的管理员权限
         if (
-            ! ($user->managesForum($post->forum_id))
+            ! $post->Thread || ! ($user->managesForum($post->Thread->forum_id))
         ) {
             return response()->json(
                 [
@@ -886,7 +886,7 @@ class AdminController extends Controller
 
         $user = $request->user();
 
-        $post = Post::suffix(intval($request->thread_id / 10000))->find($request->post_id);
+        $post = Post::suffix(intval($request->thread_id / 10000))->where('thread_id', $request->thread_id)->find($request->post_id);
         if (!$post) {
             return response()->json([
                 'code' => ResponseCode::POST_NOT_FOUND,
@@ -896,7 +896,7 @@ class AdminController extends Controller
 
         //确认是否拥有该版面的管理员权限
         if (
-            ! ($user->managesForum($post->forum_id, 'senior_admin'))
+            ! $post->Thread || ! ($user->managesForum($post->Thread->forum_id, 'senior_admin'))
         ) {
             return response()->json(
                 [
@@ -1352,6 +1352,8 @@ class AdminController extends Controller
         try {
             DB::beginTransaction();
 
+            \App\Models\Accuse::where('target_type', 'post')->where('thread_id', $thread->id)
+                ->where('status', 'pending')->update(['forum_id' => $forum->id]);
             $thread->forum_id = $request->forum_id;
             if ($request->nissin_clear) {
                 $thread->has_nissined = false;

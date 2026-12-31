@@ -165,6 +165,11 @@ export function initializeAndroidAuth(): Promise<void> {
             if (message.type !== 'authBootstrap' || !message.payload) return
 
             window.clearTimeout(timeout)
+            if (!message.payload.accessToken || !message.payload.storageNamespace || !message.payload.binggan) {
+                activeBridge?.removeEventListener?.('message', handleMessage)
+                reject(new Error('Android 登录信息不完整，请重新导入饼干'))
+                return
+            }
             androidAuth = message.payload
             if (message.payload.themeName) {
                 scopedLocalStorage.setItem('theme', message.payload.themeName)

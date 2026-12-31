@@ -167,7 +167,7 @@ class AccuseController extends Controller
                 'target_type' => 'post',
                 'thread_id' => $thread->id,
                 'post_id' => $post->id,
-                'forum_id' => $post->forum_id,
+                'forum_id' => $currentThread->forum_id,
                 'floor' => $post->floor,
                 'target_binggan' => $post->created_binggan,
                 'target_user_id' => $targetUserId,
@@ -468,6 +468,9 @@ class AccuseController extends Controller
                 && $this->canHandleLoudspeaker($user);
         }
 
+        if (Thread::whereKey($accuse->thread_id)->where('forum_id', '!=', $accuse->forum_id)->exists()) {
+            return false;
+        }
         if ($action === 'ban') {
             return $this->canAdmin($user, $accuse->forum_id);
         }

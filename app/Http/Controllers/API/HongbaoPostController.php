@@ -62,7 +62,10 @@ class HongbaoPostController extends Controller
             ]);
         }
 
-        $forum = Forum::find($request->forum_id);
+        if ($thread->forum_id != $request->forum_id) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['forum_id' => '板块与主题不符']);
+        }
+        $forum = Forum::find($thread->forum_id);
         if (!$forum) {
             return response()->json([
                 'code' => ResponseCode::FORUM_NOT_FOUND,
@@ -92,7 +95,7 @@ class HongbaoPostController extends Controller
 
         //判断是否私密主题 
         if ($thread->is_private == true) {
-            if ($user->binggan != $thread->created_binggan && ! $user->allowsAdmin('super_admin')) {
+            if ($user->binggan !== $thread->created_binggan && ! $user->allowsAdmin('super_admin')) {
                 return response()->json([
                     'code' => ResponseCode::THREAD_IS_PRIVATE,
                     'message' => '本贴是私密主题，只有发帖者可以查看喔',
@@ -207,40 +210,15 @@ class HongbaoPostController extends Controller
             ]);
         }
 
-        $forum = Forum::find($request->forum_id);
-        if (!$forum) {
-            return response()->json([
-                'code' => ResponseCode::FORUM_NOT_FOUND,
-                'message' => ResponseCode::$codeMap[ResponseCode::FORUM_NOT_FOUND],
-            ]);
+        if ($thread->forum_id != $request->forum_id) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['forum_id' => '板块与主题不符']);
         }
-
-
-        //判断是否达到可以访问板块的最少奥利奥
-        if ($forum->accessible_coin > 0) {
-            if ($user->getCoin() < $forum->accessible_coin && ! ($user->allowsAdmin('admin'))) {
-                return response()->json([
-                    'code' => ResponseCode::THREAD_UNAUTHORIZED,
-                    'message' => sprintf("本小岛需要拥有大于%u奥利奥才能查看喔", $forum->accessible_coin),
-                ]);
-            }
-        }
-
-        //判断奥利奥锁定权限贴
-        if ($thread->locked_by_coin > 0) {
-            if ($user->getCoin() < $thread->locked_by_coin && ! ($user->allowsAdmin('admin'))) {
-                return response()->json([
-                    'code' => ResponseCode::THREAD_UNAUTHORIZED,
-                    'message' => sprintf("本贴需要拥有大于%u奥利奥才能查看喔", $thread->locked_by_coin),
-                ]);
-            }
-        }
-
+        app(\App\Services\ThreadReadAccess::class)->assertReplyAllowed($thread, $user);
 
         $hongbao = $request->attributes->has('hongbao_post')
             ? $request->attributes->get('hongbao_post')
             : HongbaoPost::find($request->hongbao_post_id);
-        if (!$hongbao) {
+        if (! $hongbao || $hongbao->thread_id != $thread->id) {
             return $this->claimError(ResponseCode::HONGBAO_NOT_FOUND);
         }
 
@@ -261,7 +239,7 @@ class HongbaoPostController extends Controller
         [$post, $packetFloor, $coin] = DB::transaction(function () use ($request, $user, $thread, $hongbao, $key, $contentVersion) {
             // 领取者先锁定同一红包，再用最新库存和领取记录决定是否写入。
             $packet = HongbaoPost::withTrashed()->lockForUpdate()->find($hongbao->id);
-            if (!$packet || ($packet->trashed() && $packet->num_remains > 0)) {
+            if (!$packet || $packet->thread_id != $thread->id || ($packet->trashed() && $packet->num_remains > 0)) {
                 throw new HttpResponseException($this->claimError(ResponseCode::HONGBAO_NOT_FOUND));
             }
             $this->assertClaimAvailable($packet, $user);

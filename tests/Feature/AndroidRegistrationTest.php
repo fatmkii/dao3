@@ -71,6 +71,20 @@ class AndroidRegistrationTest extends TestCase
         ]);
         $this->assertGreaterThan(0, Redis::ttl('reg_record_10.10.0.1'));
         $this->assertGreaterThan(0, Redis::ttl('new_user_'.$user->binggan));
+        $this->withToken($data['access_token'])->postJson('/api/mobile/password', [
+            'refresh_token' => $data['refresh_token'], 'new_password' => 'password_test',
+        ])->assertJsonPath('code', 200);
+        $this->assertGreaterThan(0, Redis::ttl('new_user_'.$user->binggan));
+    }
+
+    public function test_new_account_marker_failure_rolls_back_registration_and_releases_reservation(): void
+    {
+        $this->partialMock(\App\Services\UserRegistrationService::class)->shouldReceive('markNewUser')->once()->andReturn(false);
+        $this->withServerVariables(['REMOTE_ADDR' => '10.10.0.1'])
+            ->postJson('/api/mobile/register', $this->payload())->assertJsonPath('code', ResponseCode::DEFAULT);
+        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseCount('mobile_sessions', 0);
+        $this->assertFalse((bool) Redis::exists('reg_record_10.10.0.1'));
     }
 
     public function test_registration_status_reports_availability_and_ip_cooldown(): void
@@ -151,7 +165,7 @@ class AndroidRegistrationTest extends TestCase
         $this->assertDatabaseCount('users', 0);
     }
 
-    public function test_existing_web_registration_still_uses_canvas_bucket_and_web_token(): void
+    public function test_web_registration_keeps_canvas_bucket_and_creates_session_without_pat(): void
     {
         $uuid = 'canvas-device-01';
         $plaintext = str_pad('XiaoHuoGuo'.$uuid, 32, "\0");
@@ -176,6 +190,8 @@ class AndroidRegistrationTest extends TestCase
             'is_banned' => false,
         ]);
         $this->assertAuthenticatedAs($user, 'web');
+        $this->browser($user)->postJson('/api/set_password', ['new_password' => 'password_test'])->assertJsonPath('code', 200);
+        $this->browser($user->refresh())->postJson('/api/posts/create')->assertJsonPath('code', ResponseCode::USER_CANNOT);
         $this->assertDatabaseMissing('personal_access_tokens', [
             'tokenable_id' => $user->id,
             'client_type' => 'web',

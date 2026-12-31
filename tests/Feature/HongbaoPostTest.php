@@ -45,6 +45,18 @@ class HongbaoPostTest extends TestCase
         ]);
     }
 
+    public function test_replies_and_packets_must_belong_to_the_current_thread_and_forum(): void
+    {
+        $packet = $this->sendPacket();
+        $reader = User::factory()->create();
+        $body = ['thread_id' => $this->thread->id, 'forum_id' => $this->thread->forum_id + 1, 'content' => 'test', 'content_version' => 2];
+        $this->browser($reader)->postJson('/api/posts/create', $body)->assertUnprocessable();
+        $packet->forceFill(['thread_id' => $this->makeThread($this->thread->forum_id, $this->sender)->id])->save();
+        $this->claim($packet, $reader)->assertJsonPath('code', ResponseCode::HONGBAO_NOT_FOUND);
+        $this->assertDatabaseCount('posts_1', 2);
+        $this->assertDatabaseCount('hongbao_post_users', 0);
+    }
+
     public function test_send_and_claim_last_share_with_hidden_keyword(): void
     {
         $packet = $this->sendPacket();
@@ -94,7 +106,7 @@ class HongbaoPostTest extends TestCase
             'key_word' => '领取', 'type' => 1, 'olo_hide' => false,
             'message_json' => ['[spoiler=奖励][color=#123456]恭喜[/color][/spoiler]'],
         ])->save();
-        $this->thread->update(['hongbao_id' => $packet->id]);
+        $this->thread->forceFill(['hongbao_id' => $packet->id])->save();
         Sanctum::actingAs($reader);
         $this->postJson('/api/hongbao/store', [
             'binggan' => $reader->binggan, 'forum_id' => $this->thread->forum_id, 'thread_id' => $this->thread->id,

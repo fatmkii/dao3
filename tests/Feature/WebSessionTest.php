@@ -12,6 +12,26 @@ class WebSessionTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_logout_during_authentication_prevents_followup_password_rotation(): void
+    {
+        config(['session.driver' => 'database']);
+        $this->app->forgetInstance('session.store');
+        $user = User::factory()->create();
+        $this->browser($user);
+        $id = app('session')->driver()->getId();
+        $pending = true;
+        DB::listen(function ($query) use (&$pending, $id) {
+            if ($pending && str_contains($query->sql, 'users')) {
+                $pending = false;
+                DB::table('sessions')->where('id', $id)->delete();
+            }
+        });
+        $this->postJson('/api/set_password', ['new_password' => 'new_password'])->assertUnauthorized();
+        $this->assertNull($user->refresh()->password);
+        $this->assertSame(0, $user->web_session_version);
+        $this->assertDatabaseCount('sessions', 0);
+    }
+
     public function test_two_simultaneous_first_password_requests_only_commit_once(): void
     {
         if (! function_exists('pcntl_fork')) {
@@ -72,6 +92,40 @@ class WebSessionTest extends TestCase
         $this->assertDatabaseHas('sessions', ['id' => 'session-1002']);
         $this->assertDatabaseCount('mobile_sessions', 1);
         $this->assertDatabaseCount('personal_access_tokens', 1);
+    }
+
+    public function test_late_request_cannot_extend_a_session_past_the_idle_limit(): void
+    {
+        config(['session.driver' => 'database', 'session.lifetime' => 43200]);
+        $this->app->forgetInstance('session.store');
+        $this->freezeTime();
+        $this->browser(User::factory()->create());
+        $store = app('session')->driver();
+        $id = $store->getId();
+        $late = clone $store->getHandler();
+        $payload = $late->read($id);
+        $this->travel(30)->days();
+        $late->write($id, $payload);
+        $this->assertTrue(request()->attributes->get('stale_session'));
+        $this->assertSame('', $late->read($id));
+    }
+
+    public function test_csrf_reinitialization_does_not_reuse_a_logged_out_id(): void
+    {
+        config(['session.driver' => 'database']);
+        $this->app->forgetInstance('session.store');
+        $this->browser(User::factory()->create());
+        $store = app('session')->driver();
+        $id = $store->getId();
+        $late = clone $store->getHandler();
+        $payload = $late->read($id);
+        DB::table('sessions')->where('id', $id)->delete();
+        $this->getJson('/sanctum/csrf-cookie')->assertNoContent();
+        $this->assertDatabaseCount('sessions', 1);
+        $this->assertDatabaseMissing('sessions', ['id' => $id]);
+        $late->write($id, $payload);
+        $this->assertDatabaseMissing('sessions', ['id' => $id]);
+        $this->assertTrue(request()->attributes->get('stale_session'));
     }
 
     public function test_delayed_session_save_cannot_restore_logged_out_identity(): void
@@ -148,6 +202,23 @@ class WebSessionTest extends TestCase
         $this->browser($user)->withToken('bad')->postJson('/api/logout-all')->assertUnauthorized();
         $this->browser($user)->withToken($user->createToken('web')->plainTextToken)->postJson('/api/logout-all')->assertStatus(\App\Services\WebSession::migrationOpen() ? 409 : 401);
         $this->assertSame(0, $user->fresh()->web_session_version);
+    }
+
+    public function test_forum_permission_transfer_revokes_both_owners_and_rejects_malformed_scopes(): void
+    {
+        $before = User::factory()->admin()->create();
+        $after = User::factory()->admin()->create();
+        $record = new \App\Models\Admin;
+        $record->forceFill(['name' => 'tester', 'user_id' => $before->id, 'forums' => ['3']])->save();
+        $this->assertSame([3], $before->refresh()->managedForumIds());
+        $this->browser($before);
+        $before->createToken('web');
+        $after->createToken('web');
+        $record->forceFill(['user_id' => $after->id, 'forums' => ['invalid' => 3]])->save();
+        $this->getJson('/api/session')->assertJsonPath('data.authenticated', false);
+        $this->assertSame([], $after->refresh()->managedForumIds());
+        $this->assertSame(1, $after->web_session_version);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 
     public function test_role_change_revokes_all_three_kinds_of_credentials(): void

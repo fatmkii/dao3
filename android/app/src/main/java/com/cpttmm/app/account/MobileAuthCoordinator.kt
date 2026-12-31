@@ -26,13 +26,27 @@ class MobileAuthCoordinator(
 
     private val sessionMutation = Mutex()
 
-    suspend fun changePassword(accountId: String, domain: AppDomain, old: String, password: String): String {
-        return sessionMutation.withLock {
-            val tokens = accounts.decryptedTokens(accountId) ?: throw MissingAccountSecretsException()
-            val session = api.changePassword(domain, tokens.accessToken, tokens.refreshToken, old, password)
-            accounts.saveSession(session)
-            session.accessToken
+    suspend fun changePassword(
+        accountId: String,
+        domain: AppDomain,
+        old: String,
+        password: String,
+        onRefreshed: (String) -> Unit = {},
+    ): String = sessionMutation.withLock {
+        val account = accounts.observeAccounts().first().firstOrNull { it.id == accountId }
+            ?: throw MissingAccountSecretsException()
+        if (RefreshPolicy.needsRefresh(account, nowMillis(), RefreshPolicy.BEFORE_WEB_VIEW_MILLIS)) {
+            onRefreshed(refreshLocked(accountId, domain))
         }
+        val tokens = accounts.decryptedTokens(accountId) ?: throw MissingAccountSecretsException()
+        val session = api.changePassword(domain, tokens.accessToken, tokens.refreshToken, old, password)
+        try {
+            accounts.rotateSession(accountId, tokens, session)
+        } catch (failure: Exception) {
+            accounts.invalidateSession(accountId, tokens)
+            throw MobileSessionExpiredException(failure)
+        }
+        session.accessToken
     }
 
     suspend fun login(binggan: String, password: String?): SavedAccount {
@@ -63,21 +77,22 @@ class MobileAuthCoordinator(
 
     suspend fun registrationStatus(domain: AppDomain): RegistrationStatus = api.registrationStatus(domain)
 
-    suspend fun refresh(accountId: String, domain: AppDomain): String {
-        return refreshFlights.run(accountId) {
-            sessionMutation.withLock {
-                val tokens = accounts.decryptedTokens(accountId) ?: throw MissingAccountSecretsException()
-                try {
-                    val refreshedSession = api.refresh(domain, tokens.refreshToken)
-                    accounts.saveSession(refreshedSession)
-                    refreshedSession.accessToken
-                } catch (failure: Exception) {
-                    if (!failure.isTerminalRefreshFailure()) throw failure
+    suspend fun refresh(accountId: String, domain: AppDomain): String =
+        refreshFlights.run(accountId) {
+            sessionMutation.withLock { refreshLocked(accountId, domain) }
+        }
 
-                    accounts.invalidateSession(accountId)
-                    throw MobileSessionExpiredException(failure)
-                }
-            }
+    private suspend fun refreshLocked(accountId: String, domain: AppDomain): String {
+        val tokens = accounts.decryptedTokens(accountId) ?: throw MissingAccountSecretsException()
+        try {
+            val session = api.refresh(domain, tokens.refreshToken)
+            accounts.rotateSession(accountId, tokens, session)
+            return session.accessToken
+        } catch (failure: Exception) {
+            if (!failure.isTerminalRefreshFailure()) throw failure
+
+            accounts.invalidateSession(accountId, tokens)
+            throw MobileSessionExpiredException(failure)
         }
     }
 

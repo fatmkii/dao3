@@ -210,7 +210,7 @@ class Post extends ModelWithSuffix
     public function getIsYourPostAttribute()
     {
         if ($this->binggan) {
-            if ($this->binggan == $this->created_binggan) {
+            if ($this->binggan === $this->created_binggan) {
                 return true;
             } else {
                 return false;
@@ -258,7 +258,7 @@ class Post extends ModelWithSuffix
                     //隐藏olo总额
                     $hongbao->makeHidden('olo_total');
                 }
-                if (in_array($hongbao->key_word_type, [2, 3]) && is_null($hongbao->deleted_at) && $this->binggan != $this->created_binggan) {
+                if (in_array($hongbao->key_word_type, [2, 3]) && is_null($hongbao->deleted_at) && $this->binggan !== $this->created_binggan) {
                     //如果是抢答红包或者暗号红包，则隐藏红包口令（被抢完后正常显示）
                     $hongbao->makeHidden('key_word');
                 }

@@ -70,6 +70,50 @@ class AdminDeletedPostPenaltyTest extends TestCase
         Sanctum::actingAs($this->admin, ['forum_admin']);
     }
 
+    public function test_bulk_delete_is_bound_to_the_post_thread_and_current_forum(): void
+    {
+        $post = $this->createTargetPost('授权范围测试');
+        $other = $this->thread->replicate();
+        $other->forum_id = $this->forum->id + 1;
+        $other->save();
+        $payload = ['post_id' => $post->id, 'content' => 'test', 'reduce_olo' => true];
+        $this->browser($this->admin->refresh())->postJson('/api/admin/post_delete_all', $payload + ['thread_id' => $other->id])
+            ->assertJsonPath('code', ResponseCode::POST_NOT_FOUND);
+
+        $this->thread->forum_id = $other->forum_id;
+        $this->thread->save();
+        $this->browser($this->admin)->postJson('/api/admin/post_delete_all', $payload + ['thread_id' => $this->thread->id])
+            ->assertJsonPath('code', ResponseCode::ADMIN_UNAUTHORIZED);
+        $this->assertEquals(0, $post->fresh()->is_deleted);
+        $this->assertEquals(5000, $this->target->fresh()->coin);
+        Bus::assertNotDispatched(ProcessAdminActive::class);
+    }
+
+    public function test_moved_thread_is_moderated_by_the_current_forum(): void
+    {
+        $post = $this->createTargetPost('转区前的帖子');
+        $post->forceFill(['forum_id' => $this->forum->id + 1])->save();
+        $this->browser($this->admin->refresh())->deleteJson('/api/admin/post_delete/'.$post->id, [
+            'thread_id' => $this->thread->id, 'content' => '转区', 'reduce_olo' => false,
+        ])->assertJsonPath('code', ResponseCode::SUCCESS);
+    }
+
+    public function test_distinct_numeric_binggan_do_not_share_private_threads_or_ownership(): void
+    {
+        $this->target->forceFill(['binggan' => '12345678'])->save();
+        $this->thread->forceFill(['created_binggan' => $this->target->binggan, 'is_private' => true])->save();
+        $post = $this->createTargetPost('私密内容');
+        $user = User::factory()->create(['binggan' => '012345678']);
+        $this->browser($user)->deleteJson('/api/posts/'.$post->id, ['thread_id' => $this->thread->id])
+            ->assertJsonPath('code', ResponseCode::USER_UNAUTHORIZED);
+        $this->browser($user)->getJson('/api/posts/'.$post->id.'?thread_id='.$this->thread->id)
+            ->assertJsonPath('code', ResponseCode::THREAD_IS_PRIVATE);
+        $this->browser($user)->postJson('/api/posts/create_roll', [
+            'thread_id' => $this->thread->id, 'forum_id' => $this->forum->id, 'roll_range' => 1, 'roll_num' => 1,
+        ])->assertJsonPath('code', ResponseCode::THREAD_IS_PRIVATE);
+        $this->assertEquals(0, $post->fresh()->is_deleted);
+    }
+
     public function test_five_penalty_post_deletions_lock_user_with_auto_reason(): void
     {
         for ($i = 1; $i <= 5; $i++) {

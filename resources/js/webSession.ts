@@ -11,6 +11,7 @@ interface Status {
 let partition: string | null = null
 let blocked = false
 let claiming = false
+let revision = 0
 let checking: Promise<void> | undefined
 let csrfRequest: Promise<void> | undefined
 const notice = 'web-login-changed'
@@ -55,7 +56,17 @@ export function clearLegacy() {
 export function notifyLoginChange(created = false) {
     claiming = created
     clearLegacy()
-    localStorage.setItem(notice, String(Date.now()))
+    try {
+        localStorage.setItem(notice, String(Date.now()) + '-' + Math.random())
+    } catch {
+        // A full storage quota must not prevent delivery of a newly claimed binggan.
+    }
+}
+
+export function endLocalSession() {
+    blocked = true
+    partition = null
+    window.dispatchEvent(new Event('forum-session-ended'))
 }
 
 async function restore() {
@@ -76,7 +87,11 @@ async function restore() {
                         headers: { ...accept, 'Content-Type': 'application/json', 'X-XSRF-TOKEN': token },
                         body: JSON.stringify({ legacy_token, binggan }),
                     })
-                    invalid = [401, 410, 422].includes(response.status)
+                    if (response.status === 401 || response.status === 422) {
+                        const result = await response.json()
+                        invalid = response.status === 401 ? result.code === 21401 :
+                            Boolean(result.errors?.legacy_token || result.errors?.binggan)
+                    }
                 }
             } catch {
                 // A lost response can still mean the session was created.
@@ -97,23 +112,32 @@ export async function initializeWebSession() {
 
 export function recheckSession() {
     if (isAndroidApp() || blocked || claiming) return Promise.resolve()
-    checking ??= probe().then(status => {
+    checking ??= (async () => {
+        let status: Status
+        // A storage notification may arrive after the server has already answered an older probe.
+        while (true) {
+            const started = revision
+            try {
+                status = await probe()
+                if (started === revision) break
+            } catch (error) {
+                if (started === revision) throw error
+            }
+        }
         if (blocked || claiming) return
         if (status.partition === partition) {
             if (status.authenticated) clearLegacy()
             else if (!status.migration_open && (localStorage.getItem('Token') || localStorage.getItem('Binggan'))) localStorage.clear()
             return
         }
-        blocked = true
         const switched = status.authenticated
-        partition = null
-        window.dispatchEvent(new Event('forum-session-ended'))
+        endLocalSession()
         protectDrafts(switched ? '登录账号已变化' : '登录状态已失效，请先保存尚未发表的内容',
             switched ? '刷新页面' : '重新登录', () => {
                 if (switched) location.reload()
                 else location.assign('/')
             })
-    }).finally(() => { checking = undefined })
+    })().finally(() => { checking = undefined })
     return checking
 }
 
@@ -128,7 +152,10 @@ export function useSessionRecheckOnActivation() {
 export function watchSession() {
     const check = () => recheckSession().catch(() => undefined)
     window.addEventListener('storage', event => {
-        if (event.key === notice || !event.key) void check()
+        if (event.key === notice || !event.key) {
+            revision++
+            void check()
+        }
     })
     window.addEventListener('pageshow', event => { if (event.persisted) void check() })
     document.addEventListener('visibilitychange', () => { if (!document.hidden) void check() })

@@ -14,6 +14,18 @@ class WebSession
         return now()->timestamp < strtotime('2027-02-01T00:00:00+08:00');
     }
 
+    public static function loginNewAccount(Request $request, User $user): void
+    {
+        $request->attributes->set('new_binggan', $user->binggan);
+        try {
+            self::login($request, $user);
+        } catch (\Throwable $failure) {
+            // The registration is committed even if retiring the guest ID fails.
+            $request->attributes->set('session_write_failed', true);
+            report($failure);
+        }
+    }
+
     public static function login(Request $request, User $user, bool $rotate = false): void
     {
         $session = $request->session();

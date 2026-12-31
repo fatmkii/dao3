@@ -50,7 +50,7 @@ class Loudspeaker extends Model
     public function getIsYourLoudspeakerAttribute()
     {
         if ($this->binggan) {
-            if ($this->binggan == $this->created_binggan) {
+            if ($this->binggan === $this->created_binggan) {
                 return true;
             } else {
                 return false;

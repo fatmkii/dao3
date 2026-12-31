@@ -79,7 +79,11 @@ class HongbaoController extends Controller
         }
 
 
-        $hongbao = Hongbao::lockForUpdate()->find($request->hongbao_id);
+        if ($thread->forum_id != $request->forum_id || $thread->hongbao_id != $request->hongbao_id) {
+            return response()->json(['code' => ResponseCode::HONGBAO_NOT_FOUND, 'message' => ResponseCode::$codeMap[ResponseCode::HONGBAO_NOT_FOUND]]);
+        }
+        app(\App\Services\ThreadReadAccess::class)->assertReplyAllowed($thread, $user);
+        $hongbao = Hongbao::lockForUpdate()->where('thread_id', $thread->id)->find($request->hongbao_id);
         if (!$hongbao) {
             return response()->json(
                 [
