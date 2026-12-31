@@ -78,6 +78,22 @@ class PostContentVersionTest extends TestCase
         $this->getJson("/api/posts/batch?thread_id=20001&post_ids[]=$id")->assertJsonPath('data.0.content_version', 2);
     }
 
+    public function test_reward_preserves_message_bbcode_but_escapes_the_floor_reference(): void
+    {
+        $sender = User::factory()->create(['coin' => 10000]);
+        Sanctum::actingAs($sender);
+        $message = '[b]谢谢[/b][img]https://cdn.test/reward.png[/img]<i>原文</i>';
+        $this->postJson('/api/user/reward', [
+            'binggan' => $sender->binggan, 'forum_id' => $this->payload['forum_id'],
+            'thread_id' => 20001, 'post_id' => Post::suffix(2)->where('floor', 0)->firstOrFail()->id,
+            'post_floor_message' => '@№0 [/quote]', 'coin' => 100, 'content' => $message,
+        ])->assertJsonPath('code', ResponseCode::SUCCESS);
+
+        $post = Post::suffix(2)->where('floor', 1)->firstOrFail();
+        $this->assertSame(PostContent::BBCODE, $post->content_version);
+        $this->assertSame('[quote]@№0 \[/quote\][/quote]'."\n我为你打赏了100块奥利奥\n——".$message, $post->content);
+    }
+
     public function test_system_messages_escape_bbcode_and_raw_inserts_default_to_text(): void
     {
         $this->postJson('/api/posts/create_roll', $this->payload + [

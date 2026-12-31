@@ -362,7 +362,7 @@ class UserController extends Controller
 
             $post_content = '[quote]' . PostContent::escape($request->post_floor_message) .
                 "[/quote]\n我为你打赏了" . $request->coin .
-                "块奥利奥\n——" . PostContent::escape($request->content);
+                "块奥利奥\n——" . $request->content;
 
             $post = Post::create([
                 'created_binggan' => $user->binggan,
