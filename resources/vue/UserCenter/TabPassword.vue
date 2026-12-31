@@ -31,7 +31,13 @@
                 <n-text :depth="3">请务必保存好新密码喔</n-text>
             </n-flex>
 
-            <f-button type="error" @click="confirmLogoutAll">退出全部设备</f-button>
+            <!-- 退出全部设备按钮 -->
+            <n-flex size="small" :align="'center'" :justify="'end'">
+                <n-text :depth="3">怀疑饼干泄露时用</n-text>
+                <f-button type="warning" @click="confirmLogoutAll">退出全部设备</f-button>
+            </n-flex>
+
+
         </n-flex>
     </n-card>
 </template>
@@ -108,8 +114,8 @@ function confirmLogoutAll() {
     let pending = false
     window.$dialog.warning({
         title: '退出全部设备',
-        content: draftMessage('此饼干的网页和 Android 登录都会失效，包括当前设备。请先确认已保存饼干和密码。', draftText()),
-        positiveText: '退出全部设备',
+        content: draftMessage('此饼干的在所有网页和APP都要重新登录，包括当前设备。请先记录好饼干和密码哦。', draftText()),
+        positiveText: '确认退出',
         negativeText: '取消',
         async onPositiveClick() {
             if (pending) return false

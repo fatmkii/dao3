@@ -132,7 +132,7 @@ export function recheckSession() {
         }
         const switched = status.authenticated
         endLocalSession()
-        protectDrafts(switched ? '登录账号已变化' : '登录状态已失效，请先保存尚未发表的内容',
+        protectDrafts(switched ? '登录账号已变化' : '嗷……好像你已经退出了饼干',
             switched ? '刷新页面' : '重新登录', () => {
                 if (switched) location.reload()
                 else location.assign('/')

@@ -220,3 +220,46 @@ for (const confirmed of [true, false]) {
         expect(await page.evaluate(() => localStorage.getItem('Token'))).toBe(confirmed ? null : 'test-pat')
     })
 }
+
+for (const mode of ['clipboard', 'fallback', 'manual']) {
+    test('draft copy after session expiry uses ' + mode, async ({ page }) => {
+        await mockPage(page)
+        await page.addInitScript(mode => {
+            Object.defineProperty(navigator, 'clipboard', {
+                configurable: true,
+                value: mode === 'fallback' ? undefined : {
+                    async writeText(value: string) {
+                        if (mode === 'manual') throw new DOMException('Denied', 'NotAllowedError')
+                        document.body.dataset.copied = value
+                    },
+                },
+            })
+            document.execCommand = command => {
+                const el = document.activeElement
+                if (command !== 'copy' || mode !== 'fallback' || !(el instanceof HTMLTextAreaElement)) return false
+                document.body.dataset.copied = el.value.slice(el.selectionStart, el.selectionEnd)
+                return true
+            }
+        }, mode)
+        let identity: string | null = 'original'
+        await session(page, () => identity)
+        await page.goto('/thread/10001/1')
+        const text = '第一行草稿\n第二行'
+        await page.getByPlaceholder('正文内容').fill(text)
+        identity = null
+        await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'web-login-changed' })))
+        await page.getByRole('button', { name: '复制未发送内容' }).click()
+        await expect(page.getByText('请先保存尚未发表的内容', { exact: true })).toHaveCount(0)
+        const draft = page.locator('textarea[readonly]')
+        await expect(draft).toHaveValue(text)
+        if (mode === 'manual') {
+            await expect(page.getByText('请手动选择并复制上方文字')).toBeVisible()
+            await expect(draft).toBeFocused()
+            expect(await draft.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe(text)
+            await expect(page.getByText('已复制', { exact: true })).toHaveCount(0)
+        } else {
+            await expect(page.getByText('已复制', { exact: true })).toBeVisible()
+            await expect(page.locator('body')).toHaveAttribute('data-copied', text)
+        }
+    })
+}
