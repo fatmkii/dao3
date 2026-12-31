@@ -58,6 +58,55 @@ class WebViewBridgeTest {
     }
 
     @Test
+    fun trustedPageReceivesOnlyAccessAfterRotationAndLateReplyIsIgnored() {
+        val ready = CountDownLatch(1)
+        val updated = CountDownLatch(1)
+        lateinit var host: WebViewHost
+        lateinit var pending: WebBridgeMessage
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            scenario.onActivity { activity ->
+                host = host(activity, onBridgeMessage = { message ->
+                    when (JSONObject(message.data).optString("type")) {
+                        "authBootstrapRequested" -> message.reply(
+                            WebAuthScript.bootstrapMessage("test", "BridgeTest", "initial", emptySet(), "light"),
+                        )
+                        "ready" -> {
+                            pending = message
+                            ready.countDown()
+                        }
+                        "updated" -> updated.countDown()
+                    }
+                })
+                activity.setContentView(host.view)
+                val page = TRUSTED_BRIDGE_PAGE.replace(
+                    "port.postMessage(JSON.stringify({type:'themeChanged'}));",
+                    """
+                    if (!message.payload.passwordChangeSupported || message.payload.refreshToken) return;
+                    window.addEventListener('cpttmm:auth-updated', e => {
+                        if (Object.keys(e.detail).join() === 'accessToken' && e.detail.accessToken === 'rotated')
+                            port.postMessage(JSON.stringify({type:'updated'}));
+                    });
+                    port.postMessage(JSON.stringify({type:'ready'}));
+                    """.trimIndent(),
+                )
+                val origin = BuildConfig.DEVELOPMENT_SERVER_ORIGIN
+                host.view.loadDataWithBaseURL(origin, page, "text/html", "UTF-8", origin)
+            }
+            assertTrue(ready.await(10, TimeUnit.SECONDS))
+            scenario.onActivity { host.updateAccessToken("rotated") }
+            assertTrue(updated.await(10, TimeUnit.SECONDS))
+            scenario.onActivity {
+                host.destroy(saveState = false)
+                pending.reply("""{"type":"passwordResult","ok":true}""")
+            }
+        } finally {
+            scenario.onActivity { host.destroy(saveState = false) }
+            scenario.close()
+        }
+    }
+
+    @Test
     fun reloadRebuildsTheChannel() {
         val firstMessage = CountDownLatch(1)
         val secondMessage = CountDownLatch(1)
