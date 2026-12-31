@@ -1,3 +1,4 @@
+import { mockSession } from './fixtures/session';
 import { expect, test, type Page } from '@playwright/test';
 
 async function setup(page: Page) {
@@ -7,10 +8,7 @@ async function setup(page: Page) {
         holdRanking: null as null | Promise<void>, holdGroup: null as null | Promise<void>,
     };
     await page.clock.install({ time: new Date('2026-11-12T12:00:00Z') });
-    await page.addInitScript(() => {
-        localStorage.setItem('Binggan', 'contest-user');
-        localStorage.setItem('Token', 'test-token');
-    });
+    await mockSession(page);
     await page.route('**/api/user/show', route => route.fulfill({ json: {
         code: 200, data: {
             binggan: { nickname: 'contest', coin: 10000, coin_in_bank: 0, user_lv: 1, locked_ttl: 0 },

@@ -1,13 +1,8 @@
 import { commonAlova } from '@/api/index';
 
 
-interface userLoginData {
-    "binggan": string,
-    "token": string
-}
-
 const userLoginPoster = (binggan: string, password: string) =>
-    commonAlova.Post<userLoginData>(
+    commonAlova.Post<null>(
         '/api/login',
         {
             //第二个参数是data
@@ -22,31 +17,14 @@ const userLoginPoster = (binggan: string, password: string) =>
         }
     )
 
-interface userLogoutData {
-    "binggan": string,
-}
-
-const userLogoutPoster = (binggan: string) =>
-    commonAlova.Post<userLogoutData>(
-        '/api/logout',
-        {
-            //第二个参数是data
-            binggan: binggan,
-        },
-        {
-            //第三个参数是config
-            name: 'userLogoutPoster',
-            params: {},
-            localCache: null
-        }
-    )
-
+export const userLogoutPoster = () => commonAlova.Post('/api/logout', {}, { localCache: null })
 
 interface userSetPasswordParams {
-    binggan: string,
     old_password: string,
     new_password: string,
 }
+
+export const logoutAll = () => commonAlova.Post('/api/logout-all', {}, { localCache: null })
 
 const userSetPasswordPoster = (params: userSetPasswordParams) => {
     const methodInstance = commonAlova.Post<null>(
@@ -65,4 +43,4 @@ const userSetPasswordPoster = (params: userSetPasswordParams) => {
     return methodInstance
 }
 
-export { userLoginPoster, userLogoutPoster, userSetPasswordParams, userSetPasswordPoster };
+export { userLoginPoster, userSetPasswordParams, userSetPasswordPoster };

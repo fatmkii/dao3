@@ -95,7 +95,7 @@ const { data: poolData,
 function getPoolData() {
     poolDataGetterSend()
 }
-if (userStore.binggan!) { getPoolData() }
+if (userStore.userLoginStatus) { getPoolData() }
 
 
 //提交抢红包
@@ -117,7 +117,6 @@ function poolStoreHandle(admin: boolean) {
         return
     }
     const params: poolStoreParams = {
-        binggan: userStore.binggan!,
         forum_id: props.forumId,
         thread_id: props.threadId,
         message: messageInput.value,

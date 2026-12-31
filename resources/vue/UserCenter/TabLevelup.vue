@@ -185,8 +185,8 @@ const { loading: userLevelDataLoading, data: userLevelData, send: getUserLevelDa
     (params: getUserLevelParams) => getUserLevelGetter(params),
     { immediate: false, initialData: userLevelDataInit }
 );
-if (userStore.binggan !== null) {
-    getUserLevelDataSend({ binggan: userStore.binggan })
+if (userStore.userLoginStatus) {
+    getUserLevelDataSend({})
 }
 
 
@@ -205,12 +205,11 @@ const { loading: setUserLevelUpLoading, send: setUserLevelUpSend, onSuccess: set
 );
 setUserLevelUpOnSuccess(() => {
     userStore.refreshUserData() //刷新用户数据
-    getUserLevelDataSend({ binggan: userStore.binggan })
+    getUserLevelDataSend({})
     showLevelUpModal.value = false
 })
 function levelUpHandle(mode: userLevelUpMode) {
     const params: userLevelUpParams = {
-        binggan: userStore.binggan!,
         mode: mode,
     }
     setUserLevelUpSend(params)

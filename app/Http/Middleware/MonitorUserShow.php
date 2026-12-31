@@ -38,7 +38,7 @@ class MonitorUserShow
             $reason = match (true) {
                 $exception instanceof AuthenticationException => 'unauthenticated',
                 $status === 422 => 'validation_failed',
-                $status >= 500, $exception !== null => 'server_exception',
+                $status >= 500 => 'server_exception',
                 $code === ResponseCode::USER_BANNED => 'user_banned',
                 $code === ResponseCode::CANNOTLOGIN => 'binggan_mismatch',
                 $status === 401 => 'unauthenticated',
@@ -55,7 +55,7 @@ class MonitorUserShow
             Log::channel('user_show')->log('warning', 'user_show_completed', [
                 'request_id' => $requestId,
                 'user_id' => $user?->getAuthIdentifier(),
-                'client_type' => $token instanceof PersonalAccessToken ? ($token->client_type ?? 'unknown') : 'unknown',
+                'client_type' => $token instanceof PersonalAccessToken ? ($token->client_type ?? 'unknown') : ($user && $request->hasSession() ? 'web' : 'unknown'),
                 'android_webview' => str_contains($request->userAgent() ?? '', 'CpttmmAndroid'),
                 'host' => $request->getHost(),
                 'expects_json' => $request->expectsJson(),

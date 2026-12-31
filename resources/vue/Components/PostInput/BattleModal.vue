@@ -33,7 +33,6 @@
 <script setup lang="ts">
 import { battleCreatePoster, type battleCreateParams } from '@/api/methods/battle';
 import { charaGroupIndex, charaIndex } from '@/data/battleData';
-import getNewPostKey from '@/js/func/getNewPostKey';
 import { inputNumberFormat, inputNumberParse } from '@/js/func/inputNumberFormat';
 import { useCommonStore } from '@/stores/common';
 import { useUserStore } from '@/stores/user';
@@ -105,21 +104,13 @@ const { loading: battleCreateLoading, send: battleCreateSend, onSuccess: battleC
 )
 
 function battleCreateHandle(event?: MouseEvent | KeyboardEvent) {
-    const { timestamp, newPostKey } = getNewPostKey(
-        event?.isTrusted ?? true,  //如果是从CaptchaModal调用的，则event是undefine，此时强制给isTrust以true代替
-        props.threadId,
-        userStore.binggan!
-    )
     const params: battleCreateParams = {
-        binggan: userStore.binggan!,
         forum_id: props.forumId,
         thread_id: props.threadId,
         battle_olo: olo.value,
         chara_id: charaInput.value >= 240 ? charaInput.value - 240 : charaInput.value,//前端中自定义角色从240开始，减去240让后端从0开始计数,
         is_custom_chara: charaInput.value >= 240,
         chara_group: charaGroupInput.value - 1, //2.0的时候，数据库的储存是从0开始的，这里只能减一以兼容
-        new_post_key: newPostKey,
-        timestamp: timestamp,
     }
     battleCreateSend(params).catch(() => undefined)
 }

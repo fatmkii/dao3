@@ -203,12 +203,12 @@
 </template>
 
 <script setup lang="ts">
+import { useSessionRecheckOnActivation } from '@/js/webSession'
 import { accuseCreatePoster, type AccuseCreateParams } from '@/api/methods/accuse'
 import { newPostPoster, postGetter, postsBatchGetter, type newPostParams, type postData } from '@/api/methods/posts'
 import { postsListGetter, type getPostsListParams, type postsListData } from '@/api/methods/threads'
 import { useEcho } from '@/js/echo.js'
 import { useBrowseLogger, type BrowseMetadata } from '@/js/func/browseLogger'
-import getNewPostKey from '@/js/func/getNewPostKey'
 import { renderIcon } from '@/js/func/renderIcon'
 import { useCommonStore } from '@/stores/common'
 import { useUserStore } from '@/stores/user'
@@ -260,6 +260,7 @@ const CrowdComponentCom = ref<InstanceType<typeof CrowdComponent> | null>(null)/
 const HongbaoComponentCom = ref<InstanceType<typeof HongbaoComponent> | null>(null)//输入框组件的ref
 const PoolComponentCom = ref<InstanceType<typeof PoolComponent> | null>(null)//输入框组件的ref
 
+useSessionRecheckOnActivation()
 //用teleport组件替代掉topbar的“小火锅”
 onActivated(() => {
     commonStore.showTopbarNav = false//使Topbar的“小火锅”隐藏
@@ -430,7 +431,6 @@ watch(page,
 
 const postsListParams = computed(() => ({
     threadId: props.threadId,
-    binggan: userStore.binggan!,
     page: page.value,
     searchContent: props.search,
     noMentionMode: noMentionMode.value,
@@ -609,7 +609,6 @@ async function refreshHongbaoPost(postId: number) {
     const search = props.search
     try {
         const post = await postGetter({
-            binggan: userStore.binggan!,
             thread_id: threadId,
             post_id: postId,
         }).send(true)
@@ -904,7 +903,7 @@ async function fetchPostBatch() {
     postBatchRequest = postIds
     logPostListening('POST_FETCH_START', { thread_id: threadId, post_ids: postIds })
     try {
-        const received = await postsBatchGetter(threadId, postIds, userStore.binggan!).send(true)
+        const received = await postsBatchGetter(threadId, postIds).send(true)
         if (postBatchRequest !== postIds) return
         if (received.length !== postIds.length) {
             await reconcileCurrentPage('incomplete-post-batch')
@@ -1020,9 +1019,7 @@ watch([() => props.threadId, () => props.page, () => props.search],//路由变�
 let contentCommitLastTime: contentCommit
 let resolveLastTime: (value: any) => void
 function newPostHandle(content: contentCommit, resolve: (value: any) => void) {
-    const { timestamp, newPostKey } = getNewPostKey(content.ist, threadData.value.id, userStore.binggan!)
     const params: newPostParams = {
-        binggan: userStore.binggan!,
         forum_id: forumData.value.id,
         thread_id: threadData.value.id,
         content: content.contentInput,
@@ -1030,8 +1027,6 @@ function newPostHandle(content: contentCommit, resolve: (value: any) => void) {
         recording_id: content.recordingId,
         nickname: content.nicknameInput,
         post_with_admin: content.postWithAdmin,
-        new_post_key: newPostKey,
-        timestamp: timestamp,
     }
     resolveLastTime = resolve
     contentCommitLastTime = content

@@ -44,7 +44,6 @@
 
 import { type dailyDataGetterParams, dailyDataGetter } from '@/api/methods/admin'
 import { useCommonStore } from '@/stores/common'
-import { useUserStore } from '@/stores/user'
 import { FButton } from '@custom'
 import { useRequest } from 'alova'
 import { NCard, NFlex, NEmpty, NText, NDatePicker, NDataTable, NPagination, useThemeVars } from 'naive-ui'
@@ -57,7 +56,6 @@ dayjs.extend(utc)
 dayjs.extend(timezone)
 
 //基础数据
-const userStore = useUserStore()
 const commonStore = useCommonStore()
 const themeVars = useThemeVars()
 
@@ -105,7 +103,6 @@ const { loading: dailyDataLoading, data: dailyData, send: getDailyData } = useRe
 );
 function getDailyDataHandle() {
     const params: dailyDataGetterParams = {
-        binggan: userStore.binggan!,
         page: pageSelected.value,
         date_start: dateRange.value[0],
         date_end: dateRange.value[1],

@@ -45,7 +45,7 @@ class AntiSpamService
      */
     public function checkPostSpam(string $ip, User $user): ?array
     {
-        if ($user->admin >= 10) {
+        if ($user->allowsAdmin('admin')) {
             return null;
         }
 
@@ -130,7 +130,7 @@ LUA,
 
     public function checkThreadSpam(string $binggan, User $user): void
     {
-        if (Redis::exists(self::REDIS_THREAD_RECORD.$binggan) && $user->admin == 0) {
+        if (Redis::exists(self::REDIS_THREAD_RECORD.$binggan) && ! $user->allowsAdmin('forum_admin')) {
             $limitedMinutes = ceil(Redis::ttl(self::REDIS_THREAD_RECORD.$binggan) / 60);
 
             throw new SpamDetectedException(

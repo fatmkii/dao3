@@ -121,7 +121,6 @@ function removeDuplicate(name: pingbiciNames) {
 //提交屏蔽词
 function pingbiciSetHandle() {
     const params: pingbiciSetParams = {
-        binggan: userStore.binggan!,
         use_pingbici: usePingbici.value,
         ...pingbiciListInput.value,
     }

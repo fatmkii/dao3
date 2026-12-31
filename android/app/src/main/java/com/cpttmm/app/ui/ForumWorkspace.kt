@@ -1171,6 +1171,16 @@ private suspend fun handleBridgeMessage(
             preferences.completeStorageCleanup(message.sourceOrigin, namespaces)
         }
 
+        "changePassword" -> {
+            val payload = json.optJSONObject("payload") ?: return
+            val result = runCatching {
+                auth.changePassword(account.id, domain, payload.optString("old"), payload.getString("password"))
+            }.onSuccess(onAccessTokenRefreshed)
+            val reply = JSONObject().put("type", "passwordResult").put("ok", result.isSuccess)
+                .put("id", payload.optString("id"))
+            message.reply(reply.toString())
+        }
+
         "authExpired" -> {
             runCatching { auth.refresh(account.id, domain) }
                 .onSuccess(onAccessTokenRefreshed)

@@ -60,7 +60,7 @@ class AdminActivesController extends Controller
         ]);
 
         $user = $request->user();
-        if (!$user->tokenCan('admin')) {
+        if (! $user->allowsAdmin('admin')) {
             return response()->json(
                 [
                     'code' => ResponseCode::ADMIN_UNAUTHORIZED,
@@ -69,7 +69,7 @@ class AdminActivesController extends Controller
             );
         };
 
-        if ($request->show_super && !$user->tokenCan('super_admin')) {
+        if ($request->show_super && ! $user->allowsAdmin('super_admin')) {
             // 超管查询权限
             return response()->json(
                 [

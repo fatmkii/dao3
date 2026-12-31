@@ -148,9 +148,9 @@ const { data: crowdDataRaw,
     onSuccess: crowdDataOnSuccess } = useRequest(crowdDataGetter(props.crowdId), { immediate: false })
 //刷新或获取众筹数据
 function getCrowdData() {
-    crowdDataGetterSend({ binggan: userStore.binggan! })
+    crowdDataGetterSend({})
 }
-if (userStore.binggan!) { getCrowdData() }
+if (userStore.userLoginStatus) { getCrowdData() }
 
 
 //拆分数据方便使用
@@ -171,7 +171,6 @@ function userCrowdHandle() {
         return
     }
     const params: userCrowdParams = {
-        binggan: userStore.binggan!,
         crowd_olo: crowdOlo.value,
         crowd_id: props.crowdId
     }
@@ -192,7 +191,6 @@ function userCrowdHandle() {
 //管理员中止众筹
 function adminCrowdRepealHandle() {
     const params: adminCrowdRepealParams = {
-        binggan: userStore.binggan!,
         crowd_id: props.crowdId,
     }
     const dialogArgs = {

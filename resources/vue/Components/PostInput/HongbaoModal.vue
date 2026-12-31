@@ -90,7 +90,6 @@
 import { hongbaoPostCreatePoster, type hongbaoPostCreateParams } from '@/api/methods/hongbao';
 import { inputNumberFormat, inputNumberParse } from '@/js/func/inputNumberFormat';
 import { useCommonStore } from '@/stores/common';
-import { useUserStore } from '@/stores/user';
 import { FButton, FInput, FInputGroupLabel } from '@custom';
 import { Minus, Plus } from '@vicons/fa';
 import { useRequest } from 'alova';
@@ -99,7 +98,6 @@ import { computed, ref } from 'vue';
 
 //基础数据
 const commonStore = useCommonStore()
-const userStore = useUserStore()
 const messageMaxNum = 10 //红包留言最大数量
 
 //组件props
@@ -173,7 +171,6 @@ function hongbaoPostCreateHandle() {
 
     function exec() {
         const params: hongbaoPostCreateParams = {
-            binggan: userStore.binggan!,
             forum_id: props.forumId,
             thread_id: props.threadId,
             hongbao_olo: olo.value,

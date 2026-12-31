@@ -56,7 +56,7 @@ class AdminController extends Controller
 
         //确认是否拥有该版面的管理员权限
         if (
-            !($user->tokenCan('forum_admin') && in_array($thread->forum_id, $user->AdminPermissions->forums))
+            ! ($user->managesForum($thread->forum_id))
         ) {
             return response()->json(
                 [
@@ -70,7 +70,7 @@ class AdminController extends Controller
         $thread->is_deleted = 2;
         $thread->save();
 
-        // $admin_name = $user->tokenCan('admin') ? '管理员' : '专岛管理员';
+        // $admin_name = $user->allowsAdmin('admin') ? '管理员' : '专岛管理员';
         // ProcessUserActive::dispatch(
         //     [
         //         'binggan' => $user->binggan,
@@ -127,7 +127,7 @@ class AdminController extends Controller
 
         //确认是否拥有该版面的管理员权限
         if (
-            !($user->tokenCan('forum_admin') && in_array($thread->forum_id, $user->AdminPermissions->forums))
+            ! ($user->managesForum($thread->forum_id))
         ) {
             return response()->json(
                 [
@@ -141,7 +141,7 @@ class AdminController extends Controller
         $thread->sub_id = 10;
         $thread->save();
 
-        // $admin_name = $user->tokenCan('admin') ? '管理员' : '专岛管理员';
+        // $admin_name = $user->allowsAdmin('admin') ? '管理员' : '专岛管理员';
         // ProcessUserActive::dispatch(
         //     [
         //         'binggan' => $user->binggan,
@@ -197,7 +197,7 @@ class AdminController extends Controller
 
         //确认是否拥有该版面的管理员权限
         if (
-            !($user->tokenCan('forum_admin') && in_array($thread->forum_id, $user->AdminPermissions->forums))
+            ! ($user->managesForum($thread->forum_id))
         ) {
             return response()->json(
                 [
@@ -210,7 +210,7 @@ class AdminController extends Controller
         $thread->sub_id = 0;
         $thread->save();
 
-        // $admin_name = $user->tokenCan('admin') ? '管理员' : '专岛管理员';
+        // $admin_name = $user->allowsAdmin('admin') ? '管理员' : '专岛管理员';
         // ProcessUserActive::dispatch(
         //     [
         //         'binggan' => $user->binggan,
@@ -275,7 +275,7 @@ class AdminController extends Controller
 
         //确认是否拥有该版面的管理员权限
         if (
-            !($user->tokenCan('forum_admin') && in_array($post->forum_id, $user->AdminPermissions->forums))
+            ! ($user->managesForum($post->forum_id))
         ) {
             return response()->json(
                 [
@@ -318,7 +318,7 @@ class AdminController extends Controller
             }
         }
 
-        // $admin_name = $user->tokenCan('admin') ? '管理员' : '专岛管理员';
+        // $admin_name = $user->allowsAdmin('admin') ? '管理员' : '专岛管理员';
         // ProcessUserActive::dispatch(
         //     [
         //         'binggan' => $user->binggan,
@@ -383,7 +383,7 @@ class AdminController extends Controller
 
         //确认是否拥有该版面的管理员权限
         if (
-            !($user->tokenCan('forum_admin') && in_array($post->forum_id, $user->AdminPermissions->forums))
+            ! ($user->managesForum($post->forum_id))
         ) {
             return response()->json(
                 [
@@ -396,7 +396,7 @@ class AdminController extends Controller
         $post->is_deleted = 0;
         $post->save();
 
-        // $admin_name = $user->tokenCan('admin') ? '管理员' : '专岛管理员';
+        // $admin_name = $user->allowsAdmin('admin') ? '管理员' : '专岛管理员';
         // ProcessUserActive::dispatch(
         //     [
         //         'binggan' => $user->binggan,
@@ -460,7 +460,7 @@ class AdminController extends Controller
 
         //确认是否拥有该版面的管理员权限
         if (
-            !($user->tokenCan('forum_admin') && in_array($post->forum_id, $user->AdminPermissions->forums))
+            ! ($user->managesForum($post->forum_id))
         ) {
             return response()->json(
                 [
@@ -523,7 +523,7 @@ class AdminController extends Controller
             }
         }
 
-        // $admin_name = $user->tokenCan('admin') ? '管理员' : '专岛管理员';
+        // $admin_name = $user->allowsAdmin('admin') ? '管理员' : '专岛管理员';
         // ProcessUserActive::dispatch(
         //     [
         //         'binggan' => $user->binggan,
@@ -587,7 +587,7 @@ class AdminController extends Controller
 
         //确认是否拥有该版面的管理员权限
         if (
-            !($user->tokenCan('admin') && in_array($post->forum_id, $user->AdminPermissions->forums))
+            ! ($user->managesForum($post->forum_id, 'admin'))
         ) {
             return response()->json(
                 [
@@ -618,7 +618,7 @@ class AdminController extends Controller
             $this->sessions->revokeAllForUser($user_to_ban);
         });
 
-        // $admin_name = $user->tokenCan('admin') ? '管理员' : '专岛管理员';
+        // $admin_name = $user->allowsAdmin('admin') ? '管理员' : '专岛管理员';
         // ProcessUserActive::dispatch(
         //     [
         //         'binggan' => $user->binggan,
@@ -679,7 +679,7 @@ class AdminController extends Controller
 
         //确认是否拥有该版面的管理员权限
         if (
-            !($user->tokenCan('forum_admin') && in_array($post->forum_id, $user->AdminPermissions->forums))
+            ! ($user->managesForum($post->forum_id))
         ) {
             return response()->json(
                 [
@@ -706,7 +706,7 @@ class AdminController extends Controller
         }
         $msg = $lock['message'];
 
-        // $admin_name = $user->tokenCan('admin') ? '管理员' : '专岛管理员';
+        // $admin_name = $user->allowsAdmin('admin') ? '管理员' : '专岛管理员';
         // ProcessUserActive::dispatch(
         //     [
         //         'binggan' => $user->binggan,
@@ -819,7 +819,7 @@ class AdminController extends Controller
 
         //确认是否拥有该版面的管理员权限
         if (
-            !($user->tokenCan('forum_admin') && in_array($forum->id, $user->AdminPermissions->forums))
+            ! ($user->managesForum($forum->id))
         ) {
             return response()->json(
                 [
@@ -842,7 +842,7 @@ class AdminController extends Controller
         //要清除板块的缓存
         Cache::forget('forums_cache');
 
-        // $admin_name = $user->tokenCan('admin') ? '管理员' : '专岛管理员';
+        // $admin_name = $user->allowsAdmin('admin') ? '管理员' : '专岛管理员';
         // ProcessUserActive::dispatch(
         //     [
         //         'binggan' => $user->binggan,
@@ -896,7 +896,7 @@ class AdminController extends Controller
 
         //确认是否拥有该版面的管理员权限
         if (
-            !($user->tokenCan('senior_admin') && in_array($post->forum_id, $user->AdminPermissions->forums))
+            ! ($user->managesForum($post->forum_id, 'senior_admin'))
         ) {
             return response()->json(
                 [
@@ -959,7 +959,7 @@ class AdminController extends Controller
         }
 
         //确认是否超管
-        if (!$user->tokenCan('super_admin')) {
+        if (! $user->allowsAdmin('super_admin')) {
             return response()->json(
                 [
                     'code' => ResponseCode::ADMIN_UNAUTHORIZED,
@@ -1038,7 +1038,7 @@ class AdminController extends Controller
         }
 
         //确认是否超管
-        if (!$user->tokenCan('super_admin')) {
+        if (! $user->allowsAdmin('super_admin')) {
             return response()->json(
                 [
                     'code' => ResponseCode::ADMIN_UNAUTHORIZED,
@@ -1093,7 +1093,7 @@ class AdminController extends Controller
         $user = $request->user();
 
         //确认是否超管
-        if (!$user->tokenCan('super_admin')) {
+        if (! $user->allowsAdmin('super_admin')) {
             return response()->json(
                 [
                     'code' => ResponseCode::ADMIN_UNAUTHORIZED,
@@ -1127,7 +1127,7 @@ class AdminController extends Controller
         $user = $request->user();
 
         //确认是否超管
-        if (!$user->tokenCan('super_admin')) {
+        if (! $user->allowsAdmin('super_admin')) {
             return response()->json(
                 [
                     'code' => ResponseCode::ADMIN_UNAUTHORIZED,
@@ -1167,7 +1167,6 @@ class AdminController extends Controller
     public function del_loudspeaker(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'loudspeaker_id' => 'required|integer',
             'content' => 'required|string|max:255',
         ]);
@@ -1183,7 +1182,7 @@ class AdminController extends Controller
             ]);
         }
 
-        if (!$user->tokenCan('admin')) {
+        if (! $user->allowsAdmin('admin')) {
             return response()->json([
                 'code' => ResponseCode::ADMIN_UNAUTHORIZED,
                 'message' => ResponseCode::$codeMap[ResponseCode::ADMIN_UNAUTHORIZED],
@@ -1250,7 +1249,6 @@ class AdminController extends Controller
     public function unlock_uuid(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'uuid' => 'required|string',
         ]);
 
@@ -1264,7 +1262,7 @@ class AdminController extends Controller
             ]);
         }
 
-        if (!$user->tokenCan('super_admin')) {
+        if (! $user->allowsAdmin('super_admin')) {
             return response()->json([
                 'code' => ResponseCode::ADMIN_UNAUTHORIZED,
                 'message' => ResponseCode::$codeMap[ResponseCode::ADMIN_UNAUTHORIZED],
@@ -1321,7 +1319,6 @@ class AdminController extends Controller
     public function transfer_thread(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'thread_id' => 'required|integer',
             'forum_id' => 'required|integer',
             'nissin_clear' => 'required|boolean',
@@ -1329,7 +1326,7 @@ class AdminController extends Controller
 
         $user = $request->user();
 
-        if (!$user->tokenCan('super_admin')) {
+        if (! $user->allowsAdmin('super_admin')) {
             return response()->json([
                 'code' => ResponseCode::ADMIN_UNAUTHORIZED,
                 'message' => ResponseCode::$codeMap[ResponseCode::ADMIN_UNAUTHORIZED],
@@ -1454,7 +1451,7 @@ class AdminController extends Controller
     //     //确认是否拥有该版面的管理员权限
     //     $user = $request->user();
     //     if (
-    //         !in_array($CurrentThread->forum_id, $user->AdminPermissions->forums)
+    //         !in_array($CurrentThread->forum_id, $user->AdminPermissions?->forums ?? [])
     //     ) {
     //         return response()->json(
     //             [
@@ -1508,7 +1505,7 @@ class AdminController extends Controller
 
     //     //确认是否拥有该版面的管理员权限
     //     if (
-    //         !$user->tokenCan('admin')
+    //         !$user->allowsAdmin('admin')
     //     ) {
     //         return response()->json(
     //             [
@@ -1542,7 +1539,7 @@ class AdminController extends Controller
     //         throw $e;
     //     }
 
-    //     $admin_name = $user->tokenCan('admin') ? '管理员' : '专岛管理员';
+    //     $admin_name = $user->allowsAdmin('admin') ? '管理员' : '专岛管理员';
     //     ProcessUserActive::dispatch(
     //         [
     //             'binggan' => $user->binggan,
@@ -1586,7 +1583,7 @@ class AdminController extends Controller
 
     //     //确认是否拥有该版面的管理员权限
     //     if (
-    //         !$user->tokenCan('admin')
+    //         !$user->allowsAdmin('admin')
     //     ) {
     //         return response()->json(
     //             [
@@ -1623,7 +1620,7 @@ class AdminController extends Controller
         $user = $request->user();
 
         // 仅超级管理员可调用
-        if (!($user->tokenCan('admin') && $user->admin == 99)) {
+        if (! ($user->allowsAdmin('admin') && $user->allowsAdmin('super_admin'))) {
             return response()->json(
                 [
                     'code' => ResponseCode::ADMIN_UNAUTHORIZED,
@@ -1664,7 +1661,7 @@ class AdminController extends Controller
         } catch (Exception $e) {
             return response()->json([
                 'code' => ResponseCode::DEFAULT,
-                'message' => '解混淆失败: ' . $e->getMessage(),
+                'message' => '解混淆失败',
             ]);
         }
     }
@@ -1681,7 +1678,7 @@ class AdminController extends Controller
         $user = $request->user();
 
         // 仅超级管理员可查询
-        if (!$user->tokenCan('super_admin')) {
+        if (! $user->allowsAdmin('super_admin')) {
             return response()->json(
                 [
                     'code' => ResponseCode::ADMIN_UNAUTHORIZED,

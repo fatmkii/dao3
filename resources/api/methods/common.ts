@@ -24,7 +24,6 @@ const captchaGetter = () => {
 
 //上传图片到自有图床
 interface uploadImageParams {
-    binggan: string,
     file: File | Blob,
     mode: 'draw' | 'img',
     thread_id: number,
@@ -34,7 +33,6 @@ const uploadImagePoster = (params: uploadImageParams) => {
     const formData = new FormData
     formData.append("file", params.file)
     formData.append("mode", params.mode)
-    formData.append("binggan", params.binggan)
     formData.append("thread_id", String(params.thread_id))
     formData.append("forum_id", String(params.forum_id))
     const methodInstance = commonAlova.Post<{ file_url: string }>(

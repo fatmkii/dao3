@@ -47,10 +47,15 @@ Route::prefix('mobile')->group(function () {
 });
 
 //Auth系列
+Route::get('/session', [AuthController::class, 'status']);
+Route::post('/session/migrate', [AuthController::class, 'migrate'])->middleware('throttle:10,1');
+
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->Middleware('throttle:login')->withoutMiddleware('auth:sanctum'); //导入饼干
     Route::post('/logout', [AuthController::class, 'logout']); //退出饼干
-    Route::post('/set_password', [AuthController::class, 'set_password'])->middleware('CheckBinggan:create');   //设定饼干密码
+    Route::post('/logout-all', [AuthController::class, 'logoutAll'])->middleware('throttle:10,1');
+    Route::post('/mobile/password', [AuthController::class, 'set_password'])->middleware('throttle:5,1');
+    Route::post('/set_password', [AuthController::class, 'set_password'])->middleware(['CheckBinggan:show', 'throttle:5,1']);   //设定饼干密码
 });
 
 //User系列

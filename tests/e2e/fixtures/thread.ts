@@ -1,3 +1,4 @@
+import { mockSession } from './session';
 import type { Page } from '@playwright/test';
 
 const forum = {
@@ -20,11 +21,9 @@ const firstPost = {
 export const context = { thread_data: thread, forum_data: forum, first_post: firstPost, watermark_string: 'test-watermark' };
 
 export async function mockPage(page: Page, owner = true) {
-    await page.addInitScript(() => {
-        localStorage.setItem('Binggan', 'edit_binggan');
-        localStorage.setItem('Token', 'test-token');
-    });
+    await mockSession(page);
     await page.route('**://*/api/**', async route => {
+        if (new URL(route.request().url()).pathname === '/api/session') return route.fallback();
         const path = new URL(route.request().url()).pathname;
         let data: unknown = [];
         if (path === '/api/user/show') {

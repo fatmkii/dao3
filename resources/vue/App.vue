@@ -8,13 +8,15 @@
             <DialogApi />
         </n-dialog-provider>
 
-        <TopBar />
-        <router-view v-slot="{ Component }">
-            <KeepAlive include="ThreadPage,NewThread">
-                <component :is="Component" />
-            </KeepAlive>
-        </router-view>
-        <UnauthModal v-if="!isAndroidApp" />
+        <template v-if="!ended">
+            <TopBar />
+            <router-view v-slot="{ Component }">
+                <KeepAlive include="ThreadPage,NewThread">
+                    <component :is="Component" />
+                </KeepAlive>
+            </router-view>
+            <UnauthModal v-if="!isAndroidApp" />
+        </template>
     </n-config-provider>
 </template>
 
@@ -28,13 +30,14 @@ import MessageApi from '@/vue/Components/MessageApi.vue';
 import TopBar from '@/vue/TopBar/TopBar.vue';
 import { NConfigProvider, NDialogProvider, NGlobalStyle, NMessageProvider, useThemeVars, zhCN } from 'naive-ui';
 import UnauthModal from './Modals/UnauthModal.vue';
-import { computed, onMounted, onUnmounted, watch } from 'vue';
+import { computed, onMounted, onUnmounted, shallowRef, watch } from 'vue';
 
 //加载主题相关的store
 const themeStore = useThemeStore()
 const themeVars = useThemeVars()
 //加载用户信息的store
-//如果localstorage没有token或者binggan，实际上不会发起请求，store中是一些默认空白数值
+const ended = shallowRef(false)
+window.addEventListener('forum-session-ended', () => { ended.value = true })
 const userStore = useUserStore()
 
 //一般设定的store

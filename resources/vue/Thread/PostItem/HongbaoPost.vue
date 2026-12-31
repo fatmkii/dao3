@@ -45,9 +45,7 @@
 import { hongbaoPostStorePoster, type hongbaoPostStoreParams } from '@/api/methods/hongbao'
 import { hongbaoPostData } from '@/api/methods/posts'
 import { escapeBBCode } from '@/vue/Components/Post/bbcode'
-import getNewPostKey from '@/js/func/getNewPostKey'
 import { useCommonStore } from '@/stores/common'
-import { useUserStore } from '@/stores/user'
 import { FButton, FInput } from '@/vue/Custom'
 import { useRequest } from 'alova'
 import { NCard, NFlex, NText } from 'naive-ui'
@@ -55,7 +53,6 @@ import { computed, ref } from 'vue'
 import CaptchaModal from '@/vue/Thread/CaptchaModal.vue'
 
 //基础数据
-const userStore = useUserStore()
 const commonStore = useCommonStore()
 const CaptchaModalCom = ref<InstanceType<typeof CaptchaModal> | null>(null)
 
@@ -131,22 +128,13 @@ function hongbaoStoreHandle(event?: MouseEvent | KeyboardEvent) {
         window.$dialog.warning(dialogArgs)
         return
     }
-    const { timestamp, newPostKey } =
-        getNewPostKey(
-            event?.isTrusted ?? true,  //如果是从CaptchaModal调用的，则event是undefine，此时强制给isTrust以true代替
-            props.threadId,
-            userStore.binggan!
-        )
     const params: hongbaoPostStoreParams = {
-        binggan: userStore.binggan!,
         forum_id: props.forumId,
         thread_id: props.threadId,
         content_version: 2,
         content: '--红包口令: ' + escapeBBCode(keywordInput.value),
         nickname: '= =',
         post_with_admin: false,
-        new_post_key: newPostKey,
-        timestamp: timestamp,
         hongbao_post_id: props.hongbaoData.id,
         hongbao_key_word: keywordInput.value
     }

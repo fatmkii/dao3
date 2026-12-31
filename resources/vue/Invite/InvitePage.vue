@@ -8,6 +8,7 @@ import { useRequest } from 'alova'
 import { NAlert, NCard, NFormItem } from 'naive-ui'
 import { ref } from 'vue'
 
+import { notifyLoginChange } from '@/js/webSession'
 const userStore = useUserStore()
 const { isAndroidApp } = useAndroidAppBridge()
 const inviteCode = ref('')
@@ -18,12 +19,12 @@ const { loading, send, onSuccess } = useRequest(inviteRedeemPoster, { immediate:
 document.title = '邀请注册'
 
 onSuccess(({ data }) => {
-    localStorage.setItem('Token', data.token)
-    localStorage.setItem('Binggan', data.binggan)
-    userStore.binggan = data.binggan
+    if (data.manual_login) window.$message.warning('已领取，请保存饼干后手动导入')
+    notifyLoginChange(true)
     inviteCode.value = ''
     claimed.value = true
-    registerHint.value?.show()
+    registerHint.value?.show(data.binggan)
+    data.binggan = ''
 })
 
 function redeemInvite() {
@@ -40,7 +41,7 @@ function redeemInvite() {
             <n-alert v-if="isAndroidApp" type="info">
                 请在浏览器打开此页领取，再到 App 导入饼干。
             </n-alert>
-            <f-button v-else-if="claimed" @click="registerHint?.show()">查看新饼干</f-button>
+            <span v-else-if="claimed">领取成功，请保存新饼干。</span>
             <n-alert v-else-if="userStore.userLoginStatus" type="info">
                 请先退出当前饼干，再打开此页领取。
             </n-alert>

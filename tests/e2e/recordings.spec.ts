@@ -1,3 +1,4 @@
+import { mockSession } from './fixtures/session';
 import { expect, test, type Page } from '@playwright/test';
 import { bridgeMessages, installMessagePortAndroidBridge } from './fixtures/androidBridge';
 
@@ -10,10 +11,7 @@ const recording = {
     expires_at: '2026-10-24T00:00:00Z', expired: false, url: 'http://192.168.1.210/test-recording.m4a',
 };
 async function mockPage(page: Page, recordings = [recording], deleted = false) {
-    await page.addInitScript(() => {
-        localStorage.setItem('Binggan', 'recording-test');
-        localStorage.setItem('Token', 'test-token');
-    });
+    await mockSession(page);
     await page.route('**/api/user/show', route => route.fulfill({ json: { code: 200, data: {
         binggan: { nickname: '测试用户', coin: 100, coin_in_bank: 0, use_pingbici: false,
             new_msg: false, user_lv: 0, locked_ttl: 0, admin: 0, admin_forums: [] },

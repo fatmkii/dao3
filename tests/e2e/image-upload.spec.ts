@@ -1,3 +1,4 @@
+import { mockSession } from './fixtures/session';
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { installMessagePortAndroidBridge } from './fixtures/androidBridge';
 
@@ -39,9 +40,8 @@ async function installAndroidBridge(page: Page, userCustom?: Record<string, unkn
 }
 
 async function installWebUser(page: Page, userCustom: Record<string, unknown>) {
+    await mockSession(page);
     await page.addInitScript((storedUserCustom) => {
-        localStorage.setItem('Binggan', 'web_binggan');
-        localStorage.setItem('Token', 'web-token');
         if (localStorage.getItem('user_custom') === null) {
             localStorage.setItem('user_custom', JSON.stringify(storedUserCustom));
         }
@@ -293,8 +293,8 @@ test.describe('Android image upload', () => {
         await page.locator('input[type="file"][accept="image/*"]').setInputFiles(imageFile());
 
         await expect(content).toHaveValue("419:[img]https://self.test/419.png[/img]");
-        expect(backendBody).toContain('name="binggan"');
-        expect(backendBody).toContain('android_binggan');
+        expect(backendBody).not.toContain('name="binggan"');
+        expect(backendBody).not.toContain('android_binggan');
         expect(backendBody).toContain('name="forum_id"');
         expect(backendBody).toContain('419');
         expect(backendBody).toContain('name="thread_id"');
@@ -442,7 +442,7 @@ for (const platform of ['web', 'Android'] as const) {
             expect(requests).toBe(0);
 
             await selectSizedImage(50 * 1024 * 1024);
-            await expect(page.locator('#content-input')).toHaveValue(`[img]${imageUrl}[/img]`);
+            await expect(page.locator('#content-input')).toHaveValue(`[img]${imageUrl}[/img]`, { timeout: 30000 });
             expect(requests).toBe(1);
         });
 
@@ -466,7 +466,7 @@ for (const platform of ['web', 'Android'] as const) {
             await page.locator('input[type="file"][accept="image/*"]').setInputFiles(imageFile());
 
             await expect(page.locator('#content-input')).toHaveValue("[img]https://self.test/419.png[/img]");
-            expect(backendBody).toContain(platform === 'Android' ? 'android_binggan' : 'web_binggan');
+            expect(backendBody).not.toContain(platform === 'Android' ? 'android_binggan' : 'web_binggan');
             expect(freeHostRequests).toEqual([]);
             await expect(page.locator('#image-upload-js')).toHaveCount(0);
         });

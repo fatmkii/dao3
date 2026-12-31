@@ -38,7 +38,6 @@ interface threadsListData {
 
 interface getThreadsListParams {
     forumId: number,
-    binggan: string | null,
     page: number | null,
     threadsPerPage: number | null,
     subtitlesExcluded: string[],
@@ -53,7 +52,6 @@ const threadsListGetter = (params: getThreadsListParams) => commonAlova.Get<thre
     {
         name: 'threadsListGetter',
         params: {
-            binggan: params.binggan,
             page: params.page,
             threads_per_page: params.threadsPerPage,
             subtitles_excluded: JSON.stringify(params.subtitlesExcluded),

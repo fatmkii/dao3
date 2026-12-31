@@ -143,7 +143,7 @@ class AndroidRegistrationTest extends TestCase
     {
         DB::table('global_setting')->where('key', 'new_binggan')->update(['value' => json_encode(false)]);
 
-        $this->withServerVariables(['REMOTE_ADDR' => '10.10.3.1'])
+        $this->browser()->withServerVariables(['REMOTE_ADDR' => '10.10.3.1'])
             ->postJson('/api/mobile/register', $this->payload())
             ->assertOk()
             ->assertJson(['code' => ResponseCode::USER_NEW_CLOSED]);
@@ -163,7 +163,7 @@ class AndroidRegistrationTest extends TestCase
             'abcdef0123456789',
         );
 
-        $this->withServerVariables(['REMOTE_ADDR' => '10.10.3.1'])
+        $this->browser()->withServerVariables(['REMOTE_ADDR' => '10.10.3.1'])
             ->postJson('/api/user/register', ['register_key' => $registerKey])
             ->assertOk()
             ->assertJson(['code' => ResponseCode::SUCCESS]);
@@ -175,7 +175,8 @@ class AndroidRegistrationTest extends TestCase
             'count' => 1,
             'is_banned' => false,
         ]);
-        $this->assertDatabaseHas('personal_access_tokens', [
+        $this->assertAuthenticatedAs($user, 'web');
+        $this->assertDatabaseMissing('personal_access_tokens', [
             'tokenable_id' => $user->id,
             'client_type' => 'web',
             'mobile_session_id' => null,

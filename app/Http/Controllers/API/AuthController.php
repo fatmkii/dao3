@@ -2,13 +2,15 @@
 
 namespace App\Http\Controllers\API;
 
-use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
 use App\Common\ResponseCode;
-use App\Models\User;
+use App\Http\Controllers\Controller;
 use App\Jobs\ProcessUserActive;
-use Illuminate\Support\Facades\Log;
+use App\Models\User;
 use App\Services\MobileSessionService;
+use App\Services\WebSession;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
 {
@@ -18,230 +20,149 @@ class AuthController extends Controller
 
     public function login(Request $request)
     {
-        $request->validate([
+        validator($request->post(), [
             'binggan' => 'required|string',
             'password' => 'nullable|string|alpha_dash',
-        ]);
+        ])->validate();
 
-        $binggan  = $request->binggan;
-        $user = User::findByBinggan($binggan);
-        if (!$user) {
-            return response()->json([
-                'code' => ResponseCode::USER_NOT_FOUND,
-                'message' => ResponseCode::$codeMap[ResponseCode::USER_NOT_FOUND],
-            ]);
-        }
+        $binggan = $request->post('binggan');
 
-        if (
-            !$user->passwordMatches($request->password)
-        ) {
-            return response()->json([
-                'code' => ResponseCode::USER_PASSWORD_ERROR,
-                'message' => ResponseCode::$codeMap[ResponseCode::USER_PASSWORD_ERROR],
-            ]);
-        }
-
-        if ($user->is_banned) {
-            return response()->json(
-                [
-                    'code' => ResponseCode::USER_BANNED,
-                    'message' => ResponseCode::$codeMap[ResponseCode::USER_BANNED],
-                    'data' => [
-                        'binggan' => $binggan,
-                    ],
-                ],
-            );
-        }
-
-        $token = $user->createToken($binggan, $user->tokenAbilities())->plainTextToken;
-
-        ProcessUserActive::dispatch(
-            [
-                'binggan' => $user->binggan,
-                'user_id' => $user->id,
-                'active' => '用户导入了饼干',
-                'content' => $request->ip(),
-            ]
-        );
-
-        return response()->json(
-            [
-                'code' => ResponseCode::SUCCESS,
-                'message' => '登录成功',
-                'data' => [
-                    'binggan' => $binggan,
-                    'token' => $token,
-                ],
-            ],
-        );
-    }
-
-    public function logout(Request $request)
-    {
-        $request->validate([
-            'binggan' => 'required|string',
-        ]);
-        $binggan  = $request->get('binggan');
-
-
-        $user = $request->user();
-
-        if ($user) {
-            if ($binggan !== $user->binggan) {
-                return response()->json(
-                    [
-                        'code' => ResponseCode::USER_NOT_FOUND,
-                        'message' => '找不到此饼干',
-                        'data' => [
-                            'binggan' => $binggan,
-                        ],
-                    ],
-                    401,
-                );
-            } else {
-                $user->currentAccessToken()->delete();
-                return response()->json(
-                    [
-                        'code' => ResponseCode::SUCCESS,
-                        'message' => '已登出此饼干',
-                        'data' => [
-                            'binggan' => $binggan,
-                        ],
-                    ],
-                    200,
-                );
+        return DB::transaction(function () use ($request, $binggan) {
+            $user = User::where('binggan', $binggan)->lockForUpdate()->first();
+            if (! $user || $user->binggan !== $binggan) {
+                return response()->json([
+                    'code' => ResponseCode::USER_NOT_FOUND,
+                    'message' => ResponseCode::$codeMap[ResponseCode::USER_NOT_FOUND],
+                ]);
             }
-        }
-    }
 
-    //3.0起已废弃
-    public function admin_login(Request $request)
-    {
-        $request->validate([
-            'binggan' => 'required|string',
-            'password' => 'required|string',
-        ]);
-
-        $binggan  = $request->get('binggan');
-        $user = User::where('binggan', $binggan)->first();
-        if (!$user) {
-            return response()->json([
-                'code' => ResponseCode::USER_NOT_FOUND,
-                'message' => ResponseCode::$codeMap[ResponseCode::USER_NOT_FOUND],
-            ]);
-        }
-
-        //确认是管理员才能用用admin_login登录
-        if ($user->admin == 0) {
-            return response()->json([
-                'code' => ResponseCode::LOGIN_FAILED,
-                'message' => ResponseCode::$codeMap[ResponseCode::LOGIN_FAILED],
-            ]);
-        }
-
-        //如果管理员密码为空，则以本次输入作为密码
-        if ($user->password == null) {
-            $user->password = hash('sha256', $request->password . config('app.password_salt'));
-            $user->save();
-        } else {
-            //确认管理员密码
-            if ($user->password != hash('sha256', $request->password . config('app.password_salt'))) {
+            if (
+                (! $user->is_banned && ! $user->loginAllowed()) || ! $user->passwordMatches($request->post('password'))
+            ) {
                 return response()->json([
                     'code' => ResponseCode::USER_PASSWORD_ERROR,
                     'message' => ResponseCode::$codeMap[ResponseCode::USER_PASSWORD_ERROR],
                 ]);
             }
-        }
-        if ($user->is_banned) {
+
+            if ($user->is_banned) {
+                return response()->json(
+                    [
+                        'code' => ResponseCode::USER_BANNED,
+                        'message' => ResponseCode::$codeMap[ResponseCode::USER_BANNED],
+                    ],
+                );
+            }
+
+            WebSession::login($request, $user);
+
+            ProcessUserActive::dispatch(
+                [
+                    'binggan' => $user->binggan,
+                    'user_id' => $user->id,
+                    'active' => '用户导入了饼干',
+                    'content' => $request->ip(),
+                ]
+            )->afterCommit();
+
             return response()->json(
                 [
-                    'code' => ResponseCode::USER_BANNED,
-                    'message' => ResponseCode::$codeMap[ResponseCode::USER_BANNED],
-                    'data' => [
-                        'binggan' => $binggan,
-                    ],
+                    'code' => ResponseCode::SUCCESS,
+                    'message' => '登录成功',
+                    'data' => null,
                 ],
             );
+        });
+    }
+
+    public function status(Request $request)
+    {
+        $user = $request->hasSession() ? auth('web')->user() : null;
+
+        return response()->json(['code' => ResponseCode::SUCCESS, 'data' => [
+            'authenticated' => (bool) $user,
+            'partition' => $user ? $request->session()->get('partition') : null,
+            'migration_open' => WebSession::migrationOpen(),
+        ]]);
+    }
+
+    public function migrate(Request $request)
+    {
+        abort_unless(WebSession::migrationOpen(), 410);
+        $input = validator($request->post(), [
+            'legacy_token' => 'required|string|max:512',
+            'binggan' => 'required|string|max:255',
+        ])->validate();
+
+        return DB::transaction(function () use ($request, $input) {
+            $user = User::where('binggan', $input['binggan'])->lockForUpdate()->first();
+            $token = PersonalAccessToken::findToken($input['legacy_token']);
+            if (! $user || $user->binggan !== $input['binggan'] || ! $user->loginAllowed()
+                || ! $token || $token->client_type !== 'web' || $token->mobile_session_id
+                || ! $user->tokens()->whereKey($token->id)->lockForUpdate()->exists()
+                || ! $token->created_at?->gt(now()->subMinutes(43200))
+                || ($token->expires_at && $token->expires_at->lte(now()))
+                || ! collect($user->tokenAbilities())->every(fn ($ability) => $token->can($ability))) {
+                return response()->json(['code' => ResponseCode::USER_UNAUTHORIZED, 'message' => '旧登录已失效，请重新导入'], 401);
+            }
+            abort_unless(WebSession::migrationOpen(), 410);
+            WebSession::login($request, $user);
+
+            return response()->json(['code' => ResponseCode::SUCCESS]);
+        });
+    }
+
+    public function logout(Request $request)
+    {
+        WebSession::logout($request);
+
+        return response()->json(['code' => ResponseCode::SUCCESS, 'message' => '已退出当前登录']);
+    }
+
+    public function logoutAll(Request $request)
+    {
+        $this->sessions->revokeAllForUser($request->user(), 'logout-all');
+        if ($request->hasSession()) {
+            WebSession::logout($request);
         }
 
-        //为管理员颁发token
-        $token = $user->createToken($binggan, $user->tokenAbilities())->plainTextToken;
-
-        ProcessUserActive::dispatch(
-            [
-                'binggan' => $user->binggan,
-                'user_id' => $user->id,
-                'active' => '管理员登录了饼干',
-                'content' => $request->ip(),
-            ]
-        );
-
-        return response()->json(
-            [
-                'code' => ResponseCode::SUCCESS,
-                'message' => ' 管理员登录成功！',
-                'data' => [
-                    'binggan' => $binggan,
-                    'token' => $token,
-                ],
-            ],
-            200
-        );
+        return response()->json(['code' => ResponseCode::SUCCESS, 'message' => '已退出全部设备']);
     }
 
     public function set_password(Request $request)
     {
-        $request->validate([
-            'binggan' => 'required|string',
+        $input = validator($request->post(), [
             'old_password' => 'nullable|string|alpha_dash',
             'new_password' => 'required|string|alpha_dash|max:20|min:7',
-        ]);
+            'refresh_token' => 'sometimes|string',
+        ])->validate();
 
-        $user = $request->user();
-        // $binggan  = $request->get('binggan');
-        // $user = User::where(DB::raw('BINARY `binggan`'), $binggan)->first(); //用DB::raw区分大小写
-        // if (!$user) {
-        //     return response()->json([
-        //         'code' => ResponseCode::USER_NOT_FOUND,
-        //         'message' => ResponseCode::$codeMap[ResponseCode::USER_NOT_FOUND],
-        //     ]);
-        // }
+        return DB::transaction(function () use ($request, $input) {
+            $user = User::lockForUpdate()->findOrFail($request->user()->id);
+            $token = $request->user()->currentAccessToken();
+            $web = $token instanceof \Laravel\Sanctum\TransientToken;
+            abort_unless($user->loginAllowed() && ($web ? WebSession::valid($request, $user)
+                : $token instanceof PersonalAccessToken && $user->tokens()->whereKey($token->id)->where('expires_at', '>', now())->lockForUpdate()->exists()), 401);
+            $native = $request->is('api/mobile/password');
+            if ($native) {
+                $previous = $user->mobileSessions()->whereKey($token->mobile_session_id)->whereNull('revoked_at')->where('idle_expires_at', '>', now())->lockForUpdate()->first();
+                [$id,$secret] = array_pad(explode('.', $input['refresh_token'] ?? '', 2), 2, '');
+                abort_unless($previous && $id === $previous->id && hash_equals($previous->refresh_token_hash, hash('sha256', $secret)), 401);
+            }
+            if (! $user->passwordMatches($input['old_password'] ?? null)) {
+                return response()->json(['code' => ResponseCode::USER_PASSWORD_ERROR, 'message' => ResponseCode::$codeMap[ResponseCode::USER_PASSWORD_ERROR]]);
+            }
 
-        if (
-            !$user->passwordMatches($request->old_password)
-        ) {
-            return response()->json([
-                'code' => ResponseCode::USER_PASSWORD_ERROR,
-                'message' => ResponseCode::$codeMap[ResponseCode::USER_PASSWORD_ERROR],
-            ]);
-        }
+            $user->password = hash('sha256', $input['new_password'].config('app.password_salt'));
+            $user->save();
+            $this->sessions->revokeAllForUser($user, 'password');
+            $data = $native ? $this->sessions->replacement($previous) : null;
+            if ($web) {
+                WebSession::login($request, $user, true);
+            }
+            ProcessUserActive::dispatch(['binggan' => $user->binggan, 'user_id' => $user->id, 'active' => '用户更新了密码', 'content' => '密码已更新'])->afterCommit();
 
-        //设定新密码
-        $user->password = hash('sha256', $request->new_password . config('app.password_salt'));
-        $user->save();
-
-        $currentToken = $user->currentAccessToken();
-        $retainedSessionId = $currentToken?->client_type === 'android'
-            ? $currentToken->mobile_session_id
-            : null;
-        $this->sessions->revokeForUserExcept($user, $retainedSessionId);
-
-        ProcessUserActive::dispatch(
-            [
-                'binggan' => $user->binggan,
-                'user_id' => $user->id,
-                'active' => '用户更新了密码',
-                'content' => '密码已更新',
-            ]
-        );
-
-        return response()->json(
-            [
-                'code' => ResponseCode::SUCCESS,
-                'message' => '密码设定成功！',
-                'data' => null,
-            ],
-            200
-        );
+            return response()->json(['code' => ResponseCode::SUCCESS, 'message' => '密码已更新，其他登录已撤销', 'data' => $data]);
+        });
     }
 }

@@ -44,7 +44,6 @@
 import { userRewardPoster, type userRewardParams } from '@/api/methods/user';
 import { inputNumberFormat, inputNumberParse } from '@/js/func/inputNumberFormat';
 import { useCommonStore } from '@/stores/common';
-import { useUserStore } from '@/stores/user';
 import { FButton, FInput, FInputGroupLabel } from '@custom';
 import { useRequest } from 'alova';
 import { NCard, NFlex, NInputGroup, NInputNumber, NModal, NText } from 'naive-ui';
@@ -52,7 +51,6 @@ import { ref } from 'vue';
 
 //基础数据
 const commonStore = useCommonStore()
-const userStore = useUserStore()
 
 //输入数据
 const inputRewardCoin = ref<number>(100)
@@ -82,7 +80,6 @@ const emit = defineEmits<{
 //执行打赏
 function rewardHandle() {
     const params: userRewardParams = {
-        binggan: userStore.binggan!,
         post_floor_message: '@' + rewardPayload.value!.postFloorMessage,//3.0代码的引用前面加@
         forum_id: rewardPayload.value!.forumId,
         thread_id: rewardPayload.value!.threadId,

@@ -52,12 +52,11 @@ class UserShowMonitoringTest extends TestCase
     public function test_failure_logs_safe_metadata_and_returns_request_id(): void
     {
         $user = User::factory()->create(['binggan' => 'private-binggan']);
-        $token = $user->createToken('android', ['normal']);
-        $token->accessToken->forceFill(['client_type' => 'android'])->save();
+        $token = app(\App\Services\MobileSessionService::class)->create($user, 'device', 'test', 'test')['access_token'];
         $id = (string) Str::uuid();
 
         $response = $this->withHeaders([
-            'Authorization' => 'Bearer '.$token->plainTextToken,
+            'Authorization' => 'Bearer '.$token,
             'X-Request-ID' => $id,
             'User-Agent' => 'test CpttmmAndroid',
         ])->postJson('/api/user/show', ['binggan' => 'wrong-private-binggan']);
@@ -71,7 +70,7 @@ class UserShowMonitoringTest extends TestCase
         $this->assertFalse($context['binggan_matches']);
         $this->assertGreaterThanOrEqual(0, $context['duration_ms']);
         $this->assertStringNotContainsString($user->binggan, json_encode($this->records));
-        $this->assertStringNotContainsString($token->plainTextToken, json_encode($this->records));
+        $this->assertStringNotContainsString($token, json_encode($this->records));
     }
 
     public function test_authentication_failure_is_logged_before_controller_runs(): void
@@ -103,7 +102,7 @@ class UserShowMonitoringTest extends TestCase
     public function test_validation_failure_and_untrusted_request_id(): void
     {
         $this->actingAs(User::factory()->create(), 'sanctum');
-        $response = $this->withHeader('X-Request-ID', 'private-untrusted-value')->postJson('/api/user/show');
+        $response = $this->withHeader('X-Request-ID', 'private-untrusted-value')->postJson('/api/user/show', ['binggan' => []]);
 
         $response->assertUnprocessable();
         $context = $this->context('validation_failed');
@@ -129,9 +128,9 @@ class UserShowMonitoringTest extends TestCase
         );
 
         $this->postJson('/api/user/show', ['binggan' => 'secret'])
-            ->assertOk()->assertJsonPath('code', ResponseCode::DATABASE_FAILED);
+            ->assertStatus(500)->assertJsonPath('code', ResponseCode::DATABASE_FAILED);
         $context = $this->context('server_exception');
-        $this->assertSame(200, $context['http_status']);
+        $this->assertSame(500, $context['http_status']);
         $this->assertSame(QueryException::class, $context['exception_class']);
     }
 
@@ -141,11 +140,11 @@ class UserShowMonitoringTest extends TestCase
         $this->assertSame([], $this->records);
     }
 
-    public function test_non_json_authentication_redirect_error_is_also_monitored(): void
+    public function test_authentication_without_accept_header_is_monitored_without_redirect(): void
     {
         $this->post('/api/user/show', ['binggan' => 'secret'])
-            ->assertStatus(500)->assertHeader('X-Request-ID');
-        $this->assertFalse($this->context('server_exception')['expects_json']);
+            ->assertUnauthorized()->assertHeader('X-Request-ID');
+        $this->assertTrue($this->context('unauthenticated')['expects_json']);
     }
 
     public function test_logging_failure_does_not_change_the_response(): void

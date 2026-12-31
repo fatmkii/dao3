@@ -114,9 +114,9 @@ voteDataOnSuccess((event) => {
     }
 })
 function getVoteData() {
-    voteDataGetterSend({ binggan: userStore.binggan! })
+    voteDataGetterSend({})
 }
-if (userStore.binggan!) { getVoteData() }
+if (userStore.userLoginStatus) { getVoteData() }
 
 //拆分数据方便使用
 const voteQuestionData = computed(() => voteData.value.vote_question)
@@ -133,7 +133,6 @@ userVoteOnSuccess(() => {
 })
 function userVoteHandle() {
     const params: userVoteParams = {
-        binggan: userStore.binggan!,
         vote_question_id: props.voteId,
         vote_options: voteOptionsSelected.value,
     }

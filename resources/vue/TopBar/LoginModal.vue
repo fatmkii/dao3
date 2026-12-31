@@ -56,7 +56,6 @@ import { newBingganCheckGetter } from '@/api/methods/common';
 import { checkRegisterRecordGetter, userRegisterPoster } from '@/api/methods/user';
 import { getUUID } from '@/js/func/getUUID';
 import { useCommonStore } from '@/stores/common';
-import { useUserStore } from '@/stores/user';
 import { FButton, FInput, FInputGroupLabel } from '@custom';
 import { useRequest } from 'alova';
 import { NCard, NFlex, NInputGroup, NModal, NPopover, NText } from 'naive-ui';
@@ -66,7 +65,7 @@ import dayjs from 'dayjs';
 
 //基础数据
 const commonStore = useCommonStore()
-const userStore = useUserStore()
+import { notifyLoginChange } from '@/js/webSession'
 
 //将唤醒modal的方法暴露给父组件
 const showThis = ref<boolean>(false)
@@ -104,12 +103,11 @@ const loginHandle = () => {
 }
 const { loading: userLoginLoading,
     onSuccess: userLoginOnSuccess,
-    data: userLoginData,
     send: postUserLogin }
     = useRequest(userLoginPoster, { immediate: false })
 userLoginOnSuccess(() => {
-    localStorage.Token = userLoginData.value.token
-    localStorage.Binggan = userLoginData.value.binggan
+    notifyLoginChange()
+    inputBinggan.value = ''
     window.location.href = "/"; //因为希望从头刷新整个程序状态，所以用js原生的重定向，而不是Vuerouter的push
 })
 
@@ -122,11 +120,11 @@ const { loading: userRegisterLoading,
     send: postUserRegister }
     = useRequest(userRegisterPoster, { immediate: false })
 userRegisterOnSuccess(() => {
-    userStore.binggan = userRegisterData.value.binggan
-    localStorage.Token = userRegisterData.value.token
-    localStorage.Binggan = userRegisterData.value.binggan
+    if (userRegisterData.value.manual_login) window.$message.warning('已领取，请保存饼干后手动导入')
+    notifyLoginChange(true)
+    emit('submitRegister', userRegisterData.value.binggan)
+    userRegisterData.value.binggan = ''
     showThis.value = false
-    emit('submitRegister')
 })
 userRegisterOnError((event) => {
     window.$dialog.error({

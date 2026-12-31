@@ -193,9 +193,9 @@ const { data: gambleData,
     onSuccess: gambleDataOnSuccess } = useRequest(gambleDataGetter(props.gambleId), { immediate: false })
 //刷新或刷新菠菜数据
 function getGambleData() {
-    gambleDataGetterSend({ binggan: userStore.binggan! })
+    gambleDataGetterSend({})
 }
-if (userStore.binggan!) { getGambleData() }
+if (userStore.userLoginStatus) { getGambleData() }
 
 
 //拆分数据方便使用
@@ -225,7 +225,6 @@ function userGambleHandle() {
         return
     }
     const params: userGambleParams = {
-        binggan: userStore.binggan!,
         gamble_question_id: props.gambleId,
         bet_option: gambleOptionSelected.value,
         betting_olo: gambleBettingOlo.value,
@@ -250,7 +249,6 @@ function adminGambleCloseHandle() {
         return
     }
     const params: adminGambleCloseParams = {
-        binggan: userStore.binggan!,
         gamble_question_id: props.gambleId,
         result_option: gambleOptionSelected.value,
     }
@@ -271,7 +269,6 @@ function adminGambleCloseHandle() {
 //管理员中止菠菜
 function adminGambleRepealHandle() {
     const params: adminGambleRepealParams = {
-        binggan: userStore.binggan!,
         gamble_question_id: props.gambleId,
     }
     const dialogArgs = {

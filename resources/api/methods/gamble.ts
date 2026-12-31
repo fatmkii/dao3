@@ -1,6 +1,4 @@
 import { commonAlova } from '@/api/index';
-import { useUserStore } from '@/stores/user';
-const userStore = useUserStore()
 
 //获取菠菜数据
 interface gambleData {
@@ -34,9 +32,7 @@ const gambleDataGetter = (gamble_id: number) => {
         'api/gambles/' + gamble_id,
         {
             name: 'gambleDataGetter-' + gamble_id,
-            params: {
-                binggan: userStore.binggan
-            },
+
             localCache: null,
             hitSource: [],
         }
@@ -49,7 +45,6 @@ const gambleDataGetter = (gamble_id: number) => {
 
 //用户进行菠菜
 interface userGambleParams {
-    binggan: string,
     gamble_question_id: number,
     bet_option: number,
     betting_olo: number,
@@ -75,7 +70,6 @@ const userGamblePoster = (params: userGambleParams) => {
 
 //管理员开奖菠菜
 interface adminGambleCloseParams {
-    binggan: string,
     gamble_question_id: number,
     result_option: number,
 }
@@ -99,7 +93,6 @@ const adminGambleClosePoster = (params: adminGambleCloseParams) => {
 
 //管理员中止菠菜
 interface adminGambleRepealParams {
-    binggan: string,
     gamble_question_id: number,
 }
 const adminGambleRepealPoster = (params: adminGambleRepealParams) => {

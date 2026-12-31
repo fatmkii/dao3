@@ -28,6 +28,7 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'admin' => 99,
+            'password' => hash('sha256', 'admin_test'.config('app.password_salt')),
         ]);
     }
 

@@ -215,6 +215,8 @@ class AntiSpamServiceTest extends TestCase
     public function test_admin_reply_exemption_and_thread_and_hongbao_limits_are_preserved(): void
     {
         $this->user->admin = 10;
+        $this->user->password = 'test';
+        $this->user->withAccessToken(new \Laravel\Sanctum\TransientToken());
         Redis::setex(AntiSpamService::REDIS_POST_RECORD.'192.0.2.1', 60, 10);
         $this->assertNull($this->service->checkPostSpam('192.0.2.1', $this->user));
         $this->assertSame(0, Redis::exists($this->key));

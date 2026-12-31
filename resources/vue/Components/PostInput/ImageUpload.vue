@@ -19,11 +19,9 @@ import { FButton } from '@custom'
 import { NUpload, type UploadCustomRequestOptions } from 'naive-ui'
 import { onDeactivated, onUnmounted, ref, computed } from 'vue'
 import { uploadImagePoster, type uploadImageParams, type uploadImageToPublicParams, uploadImageToPublicPoster, URUSAI_MAX_FILE_SIZE, uploadImageToUrusaiPoster } from '@/api/methods/common'
-import { useUserStore } from '@/stores/user'
 
 //基础数据
 const commonStore = useCommonStore()
-const userStore = useUserStore()
 const NUploadCom = ref<InstanceType<typeof NUpload> | null>(null)
 
 //组件props
@@ -76,7 +74,6 @@ const selfBuildImgHostRequest = ({
             return
         }
         const params: uploadImageParams = {
-            binggan: userStore.binggan!,
             file: file.file,
             mode: 'img',
             thread_id: props.threadId,

@@ -50,7 +50,7 @@ class RegistrationInviteService
         ];
     }
 
-    public function redeem(string $inviteCode, string $ip): array
+    public function redeem(string $inviteCode, string $ip): \App\Models\User
     {
         if (! $this->registration->isEnabled()) {
             throw new RegistrationException(
@@ -59,7 +59,7 @@ class RegistrationInviteService
             );
         }
 
-        [$user, $token] = DB::transaction(function () use ($inviteCode, $ip) {
+        $user = DB::transaction(function () use ($inviteCode, $ip) {
             $invite = RegistrationInvite::query()->where('invite_code', $inviteCode)->lockForUpdate()->first();
             $claimedAt = now();
             if ($invite === null || $invite->is_used || $invite->expires_at->lte($claimedAt)) {
@@ -67,7 +67,6 @@ class RegistrationInviteService
             }
 
             $user = $this->registration->createUser($ip);
-            $token = $user->createToken($user->binggan, ['normal'])->plainTextToken;
             $invite->is_used = true;
             $invite->user_id = $user->id;
             $invite->binggan = $user->binggan;
@@ -78,7 +77,7 @@ class RegistrationInviteService
                 throw new RegistrationException(ResponseCode::DEFAULT, '暂时无法领取饼干，请稍后再试。');
             }
 
-            return [$user, $token];
+            return $user;
         }, 3);
 
         DB::afterCommit(function () use ($user, $ip) {
@@ -92,6 +91,6 @@ class RegistrationInviteService
             }
         });
 
-        return ['binggan' => $user->binggan, 'token' => $token];
+        return $user;
     }
 }

@@ -4,7 +4,7 @@
             <!-- 说明 -->
             <div>
                 <n-text :depth="3">说明：</n-text>
-                <span>新饼干无密码。建议尽快设定密码，以免饼干遗失。</span>
+                <span>请自行备份饼干。网页登录闲置满30天失效，无密码时最长180天。设置密码后持续使用可一直续期。</span>
             </div>
 
             <!-- 数据输入 -->
@@ -31,29 +31,28 @@
                 <n-text :depth="3">请务必保存好新密码喔</n-text>
             </n-flex>
 
+            <f-button type="error" @click="confirmLogoutAll">退出全部设备</f-button>
         </n-flex>
     </n-card>
 </template>
 
 <script setup lang="ts">
 
-import { useTopbarNavControl } from '@/js/func/topbarNav'
+import { logoutAll } from '@/api/methods/auth'
+import { isAndroidApp, changeAndroidPassword, supportsPasswordChange } from '@/js/androidAuth'
+import { draftText, draftMessage } from '@/js/func/drafts'
+import { userLogout } from '@/js/func/logout'
+import { useAndroidAppBridge } from '@/composables/useAndroidAppBridge'
 import { useCommonStore } from '@/stores/common'
-import { useForumsStore } from '@/stores/forums'
-import { useUserStore } from '@/stores/user'
-import { FButton, FCheckbox, FInput } from '@custom'
-import { SearchOutline as SearchIcon } from '@vicons/ionicons5'
-import { useFetcher, useRequest, useWatcher } from 'alova'
+import { FButton, FInput } from '@custom'
+import { useRequest } from 'alova'
 import { NCard, NFlex, NForm, NFormItem, NText, type FormInst, type FormItemRule, type FormRules } from 'naive-ui'
-import { computed, h, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, ref } from 'vue'
 import { userSetPasswordPoster, type userSetPasswordParams } from '@/api/methods/auth'
 
 //基础数据
-const userStore = useUserStore()
 const commonStore = useCommonStore()
 const formRef = ref<FormInst | null>(null)
-
 
 //输入数据
 interface userInputInterface {
@@ -98,34 +97,81 @@ const inputRules: FormRules = {
 }
 
 //提交变更密码
-const { loading: setPasswordLoading, send: setPasswordSend, onSuccess: setPasswordOnSuccess } = useRequest(
+const { loading: webLoading, send: setPasswordSend, onSuccess: setPasswordOnSuccess } = useRequest(
     (params: userSetPasswordParams) => userSetPasswordPoster(params),
     { immediate: false }
 );
+const changingNative = ref(false)
+const setPasswordLoading = computed(() => webLoading.value || changingNative.value)
+
+function confirmLogoutAll() {
+    let pending = false
+    window.$dialog.warning({
+        title: '退出全部设备',
+        content: draftMessage('此饼干的网页和 Android 登录都会失效，包括当前设备。请先确认已保存饼干和密码。', draftText()),
+        positiveText: '退出全部设备',
+        negativeText: '取消',
+        async onPositiveClick() {
+            if (pending) return false
+            pending = true
+            try {
+                await logoutAll()
+            } catch {
+                pending = false
+                return false
+            }
+            window.$message.success('已退出全部设备')
+            endLogin()
+        },
+    })
+}
+
+function endLogin() {
+    if (isAndroidApp()) useAndroidAppBridge().requestAuthRefresh().catch(() => undefined)
+    else userLogout()
+}
+
 setPasswordOnSuccess(() => {
+    if (isAndroidApp()) endLogin()
+    clearPasswords()
+})
+
+function clearPasswords() {
     userInput.value.passwordOld = null
     userInput.value.passwordNew = null
     userInput.value.passwordRepeat = null
-})
+}
 function setPasswordHandle() {
+    if (setPasswordLoading.value) return
     formRef.value?.validate((errors) => {
         if (errors) {
             window.$message.error('请确认信息填写完整')
         } else {
             const params: userSetPasswordParams = {
-                binggan: userStore.binggan!,
                 old_password: userInput.value.passwordOld!,
                 new_password: userInput.value.passwordNew!,
             }
-            setPasswordSend(params)
+            if (!isAndroidApp()) {
+                setPasswordSend(params).catch(() => window.$message.warning('如密码已更新，请用新密码重新导入。'))
+            } else if (supportsPasswordChange()) {
+                if (setPasswordLoading.value) return
+                changingNative.value = true
+                changeAndroidPassword(params.old_password, params.new_password).then(() => {
+                    clearPasswords()
+                    window.$message.success('密码已更新，其他登录已撤销')
+                }).catch(() => window.$message.error('未确认改密成功，请检查旧密码。如已更新，请用新密码重新登录。'))
+                    .finally(() => changingNative.value = false)
+            } else {
+                window.$dialog.warning({
+                    title: '修改密码',
+                    content: '成功后需用饼干和新密码重新登录一次。请先保存饼干。',
+                    positiveText: '继续',
+                    negativeText: '取消',
+                    onPositiveClick: () => setPasswordSend(params),
+                })
+            }
         }
     })
 }
-
-
-
-
-
-
 
 </script>

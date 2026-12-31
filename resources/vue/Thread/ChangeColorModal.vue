@@ -24,7 +24,6 @@
 <script setup lang="ts">
 import { threadChangeColorPoster, type threadChangeColorParams } from '@/api/methods/threads';
 import { useCommonStore } from '@/stores/common';
-import { useUserStore } from '@/stores/user';
 import { FButton } from '@custom';
 import { useRequest } from 'alova';
 import { NCard, NColorPicker, NFlex, NModal, NText } from 'naive-ui';
@@ -32,7 +31,6 @@ import { ref } from 'vue';
 
 //基础数据
 const commonStore = useCommonStore()
-const userStore = useUserStore()
 
 //组件props
 interface Props {
@@ -69,7 +67,6 @@ function changeColorHandle() {
         return
     }
     const params: threadChangeColorParams = {
-        binggan: userStore.binggan!,
         thread_id: props.threadId,
         color: titleColorInput.value,
     }

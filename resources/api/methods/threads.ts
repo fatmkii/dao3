@@ -36,7 +36,6 @@ interface threadData {
 
 
 interface newThreadParams {
-    binggan: string,
     forum_id: number,
     title: string,
     content: string,
@@ -130,7 +129,6 @@ interface postsListData {
 }
 interface getPostsListParams {
     threadId: number,
-    binggan: string,
     page: number | 'latest',
     searchContent?: string,
     noMentionMode?: boolean,
@@ -141,7 +139,6 @@ const postsListGetter = (params: getPostsListParams) => commonAlova.Get<postsLis
     {
         name: 'postsListGetter',
         params: {
-            binggan: params.binggan,
             page: params.page,
             search_content: params.searchContent,
             mention: !params.noMentionMode ? 1 : 0,
@@ -152,7 +149,6 @@ const postsListGetter = (params: getPostsListParams) => commonAlova.Get<postsLis
 
 //标题改色
 interface threadChangeColorParams {
-    binggan: string,
     thread_id: number,
     color: string,
 }

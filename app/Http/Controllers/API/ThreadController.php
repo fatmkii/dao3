@@ -85,7 +85,6 @@ class ThreadController extends Controller
     {
         $request->validate([
             'recording_id' => 'prohibited',
-            'binggan' => 'required|string',
             'forum_id' => 'required|integer',
             'title' => 'required|string|max:100',
             'nickname' => 'required|string|max:30',
@@ -145,7 +144,7 @@ class ThreadController extends Controller
         //确认是否冒认管理员发公告或者管理员帖
         if (
             ($request->subtitle == "[公告]" || $request->post_with_admin == true) &&
-            !in_array($request->forum_id, $user->AdminPermissions->forums)
+            !$user->managesForum($request->forum_id)
         ) {
             return response()->json(
                 [
@@ -158,7 +157,7 @@ class ThreadController extends Controller
         //只有管理员可以发众筹 
         if (
             $request->thread_type == "crowd"  &&
-            !(in_array($user->admin, [99, 20, 10]) && in_array($request->forum_id, $user->AdminPermissions->forums))
+            !($user->managesForum($request->forum_id, 'admin'))
         ) {
             return response()->json(
                 [
@@ -388,7 +387,7 @@ class ThreadController extends Controller
 
         $readerBinggan = $user->binggan;
         $readerId = $user->id;
-        $includeOwnership = $request->query('binggan') === $readerBinggan;
+        $includeOwnership = $readerBinggan !== null && $request->query('binggan', $readerBinggan) === $readerBinggan;
 
         if ($includeOwnership) {
             foreach ($posts as $post) {
@@ -414,7 +413,7 @@ class ThreadController extends Controller
         }
 
         //为超管加入发帖者饼干显示
-        if ($user && $user->admin == 99) {
+        if ($user && $user->allowsAdmin('super_admin')) {
             $posts->makeVisible('created_binggan');
         }
 
@@ -601,7 +600,6 @@ class ThreadController extends Controller
     public function change_color(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'thread_id' => 'required|integer',
             'color' => 'required|string',
         ]);

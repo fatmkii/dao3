@@ -279,7 +279,6 @@ watch(() => props.page,
 const threadsDataRequestParams = computed<getThreadsListParams>(() => {
     return {
         forumId: props.forumId,
-        binggan: userStore.binggan!,
         page: props.page,
         threadsPerPage: 50,
         subtitlesExcluded: subtitlesExcluded.value,

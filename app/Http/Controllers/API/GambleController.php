@@ -51,7 +51,6 @@ class GambleController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string|max:100',
             'gamble_question_id' => 'integer|required',
             'bet_option' => 'integer|required',
             'betting_olo' => 'required|integer|max:1000000|min:1',
@@ -304,7 +303,7 @@ class GambleController extends Controller
         }
 
         //检查管理员权限
-        if (!in_array($user->admin, [99, 20, 10])) {
+        if (! $user->allowsAdmin('admin')) {
             return response()->json(
                 [
                     'code' => ResponseCode::ADMIN_UNAUTHORIZED,
@@ -396,7 +395,7 @@ class GambleController extends Controller
         }
 
         //检查管理员权限
-        if (!in_array($user->admin, [99, 20, 10])) {
+        if (! $user->allowsAdmin('admin')) {
             return response()->json(
                 [
                     'code' => ResponseCode::ADMIN_UNAUTHORIZED,

@@ -160,7 +160,6 @@ function showModal(medalData: medalData) {
     showMedalModalData.value = medalData
     showMedalModal.value = true
     const params: getMedalProgressParams = {
-        binggan: userStore.binggan!,
         medal_id: medalData.id
     }
     getMedalProgressSend(params)
@@ -173,8 +172,8 @@ const { loading: getMedalsDataLoading,
     send: getMedalsDataSend } = useRequest(
         (params: getMedalsDataParams) => getMedalsDataPoster(params), { immediate: false, initialData: [] }
     );
-if (userStore.binggan !== null) {
-    getMedalsDataSend({ binggan: userStore.binggan })
+if (userStore.userLoginStatus) {
+    getMedalsDataSend({})
 }
 
 //查询成就进度

@@ -37,7 +37,6 @@
 <script setup lang="ts">
 import { hongbaoDataGetter, hongbaoStorePoster, type hongbaoStoreParams } from '@/api/methods/hongbao';
 import { escapeBBCode } from '@/vue/Components/Post/bbcode'
-import getNewPostKey from '@/js/func/getNewPostKey';
 import { useCommonStore } from '@/stores/common';
 import { useUserStore } from '@/stores/user';
 import { FButton, FInput } from '@custom';
@@ -98,9 +97,9 @@ hongbaoDataOnSuccess((event) => {
 })
 //刷新或获取红包数据
 function getHongbaoData() {
-    hongbaoDataGetterSend({ binggan: userStore.binggan! })
+    hongbaoDataGetterSend({})
 }
-if (userStore.binggan!) { getHongbaoData() }
+if (userStore.userLoginStatus) { getHongbaoData() }
 
 
 //提交抢红包
@@ -124,17 +123,13 @@ function hongbaoStoreHandle(event: MouseEvent | KeyboardEvent) {
         window.$dialog.warning(dialogArgs)
         return
     }
-    const { timestamp, newPostKey } = getNewPostKey(event.isTrusted, props.threadId, userStore.binggan!)
     const params: hongbaoStoreParams = {
-        binggan: userStore.binggan!,
         forum_id: props.forumId,
         thread_id: props.threadId,
         content_version: 2,
         content: '--红包口令: ' + escapeBBCode(keywordInput.value),
         nickname: '= =',
         post_with_admin: false,
-        new_post_key: newPostKey,
-        timestamp: timestamp,
         hongbao_id: props.hongbaoId,
         hongbao_key_word: keywordInput.value!
     }

@@ -1,10 +1,7 @@
 import { commonAlova } from '@/api/index';
-import { useUserStore } from '@/stores/user';
-const userStore = useUserStore()
 
 //祝福池活动投入祝福
 interface poolStoreParams {
-    binggan: string,
     olo: number,
     message: string,
     thread_id: number,
@@ -46,9 +43,7 @@ const poolDataGetter = () => {
         'api/get_pool',
         {
             name: 'poolDataGetter',
-            params: {
-                binggan: userStore.binggan
-            },
+
             localCache: null,
             hitSource: []
         }

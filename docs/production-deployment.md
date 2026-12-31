@@ -279,3 +279,30 @@ supervisorctl status
 - `shared/storage` 应在服务器上保持 `www:www` 权限，不建议每次部署递归修改整个 shared storage。
 - 部署用户需要有写入 release 目录、执行 `chown`、`systemctl reload php-fpm`、`supervisorctl restart` 的权限。
 - 如果更换 PHP-FPM 服务名，必须同步修改 workflow 中的 reload 命令。
+
+## Web 登录切换与旧令牌截止
+
+先在旧版公告备份饼干，按内部 ID 排查 admin 为 1、10、20、99 且无密码的用户。由本人在切换前设密，确认至少一个可用的有密码超级管理员。提前部署支持新旧 Android 改密的服务端。先在预演环境执行增量迁移 `2026_12_31_000001_create_web_sessions.php`，检查 users 表 DDL 锁等待、目标连接和表名冲突。新增 users.web_session_version 和带 user_id、last_activity 索引的 sessions 表，保留 mobile_sessions 及既有令牌。确保所有实例共用 APP_KEY 和同一 MySQL 数据源。预建表应通过该迁移并保留迁移记录，避免手工重复建表。
+
+生产共享配置应在新版构建配置缓存前准备好。将下列值合并到现有配置，避免重复键。
+
+```dotenv
+SESSION_DRIVER=database
+SESSION_CONNECTION=mysql
+SESSION_TABLE=sessions
+SESSION_COOKIE=__Host-dao3_session
+SESSION_PATH=/
+SESSION_DOMAIN=null
+SESSION_HTTP_ONLY=true
+SESSION_SECURE_COOKIE=true
+SESSION_SAME_SITE=lax
+SESSION_LIFETIME=43200
+SESSION_EXPIRE_ON_CLOSE=false
+SANCTUM_STATEFUL_DOMAINS=cpttmm.com,www.cpttmm.com,v2.cpttmm.com,cpttmm.love,www.cpttmm.love
+```
+
+五个主机保留各自 HTTPS 地址。应用需识别实际 HTTPS 和 Host。代理不能重写 Cookie Domain 或缓存 API、CSRF 和含 Set-Cookie 的响应。访问日志避免记录查询串、认证头及请求体。关闭生产调试和请求录制。静态入口及时更新，版本化资源按构建发布。发布任务在切换 current 前执行配置缓存和迁移，先验证增量变更兼容旧服务，再配套切换 API 和 SPA，刷新 PHP 进程和长驻工作进程。
+
+检查 `php artisan schedule:list`，每小时 web-sessions:prune 分批清理空闲记录，每日 04:00 保留原 Sanctum 过期清理。检查调度入口、共享锁、失败告警和表增长。验证匿名探测无新 Cookie、登录轮换、五站隔离、改密及全设备退出。旧 Web PAT 在切换时即停止普通授权，迁移仅在北京时间 2027-02-01 00:00 前有效。到点核对后分批删除 client_type 为 web 且无 mobile_session_id 的用户旧令牌，保留 Android 与有效 Session。
+
+切换后仅回退到保留新权限、版本检查、CSRF 和拒绝 Web PAT 的配套版本。没有安全版本时暂停写入口进入维护。保留新增列、密码和撤销状态，禁止直接回退旧数据库或恢复旧 PAT。

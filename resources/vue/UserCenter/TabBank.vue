@@ -188,8 +188,8 @@ const { loading: bankDataLoading, data: bankDataRaw, send: getBankDataSend } = u
     (params: getBankDataParams) => getBankDataPoster(params),
     { immediate: false, initialData: [] }
 );
-if (userStore.binggan !== null) {
-    getBankDataSend({ binggan: userStore.binggan })
+if (userStore.userLoginStatus) {
+    getBankDataSend({})
 }
 interface bankDataInterface extends bankDataRawInterface {
     isExpired: boolean,
@@ -210,7 +210,7 @@ const { loading: setBankDepositLoading, send: setBankDepositSend, onSuccess: set
 );
 setBankDepositOnSuccess(() => {
     userStore.refreshUserData() //刷新用户数据
-    getBankDataSend({ binggan: userStore.binggan! }) //刷新数据
+    getBankDataSend({}) //刷新数据
     showDepositModal.value = false
 })
 function depositHandle() {
@@ -227,7 +227,6 @@ function depositHandle() {
         negativeText: '取消',
         onPositiveClick: () => {
             const params: bankDepositParams = {
-                binggan: userStore.binggan!,
                 olo: oloInput.value,
                 description: descriptionInput.value,
                 expire_date: expireDateTimeInput.value,
@@ -242,13 +241,12 @@ function depositHandle() {
 function withdrawDepositHandle(depositId: number, isExpired: boolean) {
     function handleRequest() {
         const params: bankWithdrawParams = {
-            binggan: userStore.binggan!,
             deposit_id: depositId,
             confirm_penalty: !isExpired,
         }
         bankWithdrawPoster(params).then(() => {
             userStore.refreshUserData() //刷新用户数据
-            getBankDataSend({ binggan: userStore.binggan! }) //刷新数据
+            getBankDataSend({}) //刷新数据
         })
     }
 

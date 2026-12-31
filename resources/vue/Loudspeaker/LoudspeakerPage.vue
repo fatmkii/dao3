@@ -138,10 +138,8 @@ const { loading: loudspeakerDataLoading,
     );
 function refreshLoudspeakerData() {
     return loudspeakerDataSend(onlyMyLoudspeaker.value ? {
-        binggan: userStore.binggan!,
         mode: 'mine',
     } : {
-        binggan: userStore.binggan!,
         mode: 'range',
         date_start: dateRangeSelected.value[0],
         date_end: dateRangeSelected.value[1],
@@ -176,7 +174,6 @@ function adminDeleteLoudspeakerHandle() {
     }
 
     deleteLoudspeakerPoster({
-        binggan: userStore.binggan!,
         loudspeaker_id: adminDeleteLoudspeakerId.value,
         content: adminDeleteReason.value.trim(),
     }).then(() => {
@@ -208,7 +205,6 @@ function repealLoudspeakerHandle(id: number, should_confirm: boolean = false) {
         negativeText: '取消',
         onPositiveClick: () => {
             repealLoudspeakerPoster({
-                binggan: userStore.binggan!,
                 loudspeaker_id: id,
                 confirm_penalty: should_confirm,
             }).then(

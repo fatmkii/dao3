@@ -4,11 +4,11 @@ interface MyEmojiCache {
     emojis: string[],
 }
 
-// 按饼干隔离缓存，避免同一浏览器切换账号后读到其他用户的表情包。
-const MY_EMOJI_CACHE_PREFIX = 'userMyEmoji:'
+// 按登录隔离缓存，避免同一浏览器切换账号后读到其他用户的表情包。
+const MY_EMOJI_CACHE_PREFIX = 'sessionEmoji:'
 
-function cacheKey(binggan: string) {
-    return `${MY_EMOJI_CACHE_PREFIX}${binggan}`
+function cacheKey(partition: string) {
+    return `${MY_EMOJI_CACHE_PREFIX}${partition}`
 }
 
 function isMyEmojiCache(value: unknown): value is MyEmojiCache {
@@ -21,8 +21,8 @@ function isMyEmojiCache(value: unknown): value is MyEmojiCache {
         && cache.emojis.every(emoji => typeof emoji === 'string')
 }
 
-function readMyEmojiCache(binggan: string): MyEmojiCache | null {
-    const key = cacheKey(binggan)
+function readMyEmojiCache(partition: string): MyEmojiCache | null {
+    const key = cacheKey(partition)
     const storage = getScopedLocalStorage()
 
     try {
@@ -45,9 +45,9 @@ function readMyEmojiCache(binggan: string): MyEmojiCache | null {
     return null
 }
 
-function writeMyEmojiCache(binggan: string, cache: MyEmojiCache) {
+function writeMyEmojiCache(partition: string, cache: MyEmojiCache) {
     try {
-        getScopedLocalStorage().setItem(cacheKey(binggan), JSON.stringify(cache))
+        getScopedLocalStorage().setItem(cacheKey(partition), JSON.stringify(cache))
     } catch {
         // localStorage不可用或空间不足时保留内存数据，不让缓存失败影响正常使用。
     }

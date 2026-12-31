@@ -93,7 +93,6 @@ function voteHandle() {
         return
     }
     const params: moeUserVoteParams = {
-        binggan: userStore.binggan!,
         emoji_id: modalParams.value.emojiId,
         emoji_group_id: modalParams.value.emojiGroupId,
         olo: voteNum.value * 100,
@@ -159,7 +158,6 @@ function emojiAddHandle() {
         window.$message.error('已经添加过该表情包了')
     } else {
         const params: myEmojisAddParams = {
-            binggan: userStore.binggan!,
             my_emoji: newEmojiSrc!,
         }
         myEmojisAddPoster(params).then(() => userStore.refreshUserData())

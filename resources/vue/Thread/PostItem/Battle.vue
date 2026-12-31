@@ -166,7 +166,6 @@ function battleRollHandle() {
         negativeText: '取消',
         onPositiveClick: () => {
             const params: battleChanllengerRollParams = {
-                binggan: userStore.binggan!,
                 battle_id: props.battleId,
                 chara_id: charaInput.value >= 240 ? charaInput.value - 240 : charaInput.value,//前端中自定义角色从240开始，减去240让后端从0开始计数,
                 is_custom_chara: charaInput.value >= 240,

@@ -54,7 +54,6 @@ const themeVars = useThemeVars()
 //获取大喇叭数据
 const noData = computed<boolean>(() => !loudspeakerDataLoading && loudspeakerData.value.length === 0)
 const params: loudspeakerDataParams = {
-    binggan: userStore.binggan!,
     mode: 'effective'
 }
 const { loading: loudspeakerDataLoading,
@@ -63,7 +62,7 @@ const { loading: loudspeakerDataLoading,
     onSuccess: loudspeakerDataOnSuccess } = useRequest(
         (params: loudspeakerDataParams) => loudspeakerDataGetter(params), { immediate: false, initialData: [] }
     );
-if (userStore.binggan) {
+if (userStore.userLoginStatus) {
     loudspeakerDataSend(params)
 }
 loudspeakerDataOnSuccess(() => {

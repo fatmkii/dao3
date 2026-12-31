@@ -43,6 +43,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \Illuminate\Support\Facades\Session::extend('database', fn ($app) => new \App\Services\WebSessionHandler(
+            $app['db']->connection(config('session.connection')), config('session.table'), config('session.lifetime'), $app
+        ));
+        \Laravel\Sanctum\Sanctum::authenticateAccessTokensUsing(static function ($token, $valid) {
+            return $valid && $token->tokenable?->loginAllowed()
+                && ($token->client_type === 'android' && $token->expires_at?->isFuture()
+                    && $token->tokenable->mobileSessions()->whereKey($token->mobile_session_id)
+                        ->whereNull('revoked_at')->where('idle_expires_at', '>', now())->exists());
+        });
         //一般API速率限制480次每分钟（根据IP）  这个疑似没有在使用？？
         RateLimiter::for('api', function (Request $request) {
             // return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());

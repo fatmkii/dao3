@@ -44,7 +44,6 @@ import {
     type userLockParams, userLockPoster
 } from '@/api/methods/admin';
 import { useCommonStore } from '@/stores/common';
-import { useUserStore } from '@/stores/user';
 import { FButton, FInput } from '@custom';
 import { type FormInst, type FormRules, NCard, NFlex, NForm, NFormItem, NModal, NSwitch, NText } from 'naive-ui';
 import { computed, ref } from 'vue';
@@ -52,7 +51,6 @@ import { useRouter } from 'vue-router';
 
 //基础数据
 const commonStore = useCommonStore()
-const userStore = useUserStore()
 const router = useRouter()
 const formRef = ref<FormInst | null>(null)
 type adminActions = 'hint' | 'ban' | 'lock' | 'deleteAll' | 'delete' | 'recovery' | 'deleteThread' | 'setTop' | 'cancelTop'
@@ -128,7 +126,6 @@ function requestHandle(action: adminActions) {
     if (action === 'hint') {
         hintMessage.value = '查询中……'
         const paramsHint: userCheckParams = {
-            binggan: userStore.binggan!,
             thread_id: props.threadId,
             post_id: postId,
         }
@@ -145,7 +142,6 @@ function requestHandle(action: adminActions) {
             switch (action) {
                 case 'ban':
                     const paramsBan: userBanParams = {
-                        binggan: userStore.binggan!,
                         thread_id: props.threadId,
                         post_id: postId,
                         content: userInput.value.contentInput!
@@ -157,7 +153,6 @@ function requestHandle(action: adminActions) {
                     break;
                 case 'lock':
                     const paramsLock: userLockParams = {
-                        binggan: userStore.binggan!,
                         thread_id: props.threadId,
                         post_id: postId,
                         content: userInput.value.contentInput!
@@ -169,7 +164,6 @@ function requestHandle(action: adminActions) {
                     break;
                 case 'deleteAll':
                     const paramsDeleteAll: deleteAllPostParams = {
-                        binggan: userStore.binggan!,
                         thread_id: props.threadId,
                         post_id: postId,
                         content: userInput.value.contentInput!,
@@ -182,7 +176,6 @@ function requestHandle(action: adminActions) {
                     break;
                 case 'delete':
                     const paramsDelete: deletePostParams = {
-                        binggan: userStore.binggan!,
                         thread_id: props.threadId,
                         post_id: postId,
                         content: userInput.value.contentInput!,
@@ -195,7 +188,6 @@ function requestHandle(action: adminActions) {
                     break;
                 case 'recovery':
                     const paramsRecovery: recoveryPostParams = {
-                        binggan: userStore.binggan!,
                         thread_id: props.threadId,
                         post_id: postId,
                         content: userInput.value.contentInput!,
@@ -207,7 +199,6 @@ function requestHandle(action: adminActions) {
                     break;
                 case 'deleteThread':
                     const paramsDeleteThread: deleteThreadParams = {
-                        binggan: userStore.binggan!,
                         thread_id: props.threadId,
                         content: userInput.value.contentInput!,
                     }
@@ -218,7 +209,6 @@ function requestHandle(action: adminActions) {
                     break;
                 case 'setTop':
                     const paramsSetTop: threadSetTopParams = {
-                        binggan: userStore.binggan!,
                         thread_id: props.threadId,
                     }
                     threadSetTopPoster(paramsSetTop).then(() => {
@@ -228,7 +218,6 @@ function requestHandle(action: adminActions) {
                     break;
                 case 'cancelTop':
                     const paramsCancelTop: threadCancelTopParams = {
-                        binggan: userStore.binggan!,
                         thread_id: props.threadId,
                     }
                     threadCancelTopPoster(paramsCancelTop).then(() => {

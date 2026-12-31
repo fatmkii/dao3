@@ -19,7 +19,7 @@ class RegistrationInviteController extends Controller
     public function store(Request $request): JsonResponse
     {
         $user = $request->user();
-        if ((int) $user->admin < 99 || ! $user->tokenCan('super_admin')) {
+        if ((int) $user->admin < 99 || ! $user->allowsAdmin('super_admin')) {
             return response()->json([
                 'code' => ResponseCode::ADMIN_UNAUTHORIZED,
                 'message' => ResponseCode::$codeMap[ResponseCode::ADMIN_UNAUTHORIZED],
@@ -56,7 +56,10 @@ class RegistrationInviteController extends Controller
         ]);
 
         try {
-            $data = $this->invites->redeem($validated['invite_code'], $request->ip());
+            $user = $this->invites->redeem($validated['invite_code'], $request->ip());
+            $request->attributes->set('new_binggan', $user->binggan);
+            \App\Services\WebSession::login($request, $user);
+            $data = ['binggan' => $user->binggan];
         } catch (RegistrationException $exception) {
             return response()->json([
                 'code' => $exception->responseCode,

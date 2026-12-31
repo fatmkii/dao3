@@ -60,7 +60,6 @@
 
 import { type adminActivesGetterParams, adminActivesGetter } from '@/api/methods/admin'
 import { useCommonStore } from '@/stores/common'
-import { useUserStore } from '@/stores/user'
 import { FButton } from '@custom'
 import { useRequest } from 'alova'
 import dayjs from 'dayjs'
@@ -73,7 +72,6 @@ dayjs.extend(utc)
 dayjs.extend(timezone)
 
 //基础数据
-const userStore = useUserStore()
 const commonStore = useCommonStore()
 const themeVars = useThemeVars()
 
@@ -133,7 +131,6 @@ const { loading: activesDataLoading, data: activesData, send: getActivesData } =
 );
 function getActivesDataHandle() {
     const params: adminActivesGetterParams = {
-        binggan: userStore.binggan!,
         date: dateSelected.value,
         page: pageSelected.value,
         show_super: true, // 查询超管操作

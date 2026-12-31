@@ -29,7 +29,7 @@ class ThreadFirstPostRevision extends Model
         }
 
         return $post->is_deleted == 0 || ($user && ($post->created_binggan === $user->binggan
-            || ($user->tokenCan('forum_admin') && in_array($thread->forum_id, $user->AdminPermissions?->forums ?? []))));
+            || ($user->managesForum($thread->forum_id))));
     }
 
     public function publicData(int $currentVersion): array

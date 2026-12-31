@@ -131,7 +131,7 @@ test('unresolved paid operation survives rejected confirmation retries', async (
         await retry.click();
         await rejection;
         if (failure.status === 401) {
-            await page.getByRole('button', { name: '关闭', exact: true }).last().click();
+            await expect(page.getByText('你未导入饼干', { exact: false })).toHaveCount(0);
         }
         await expect(retry).toBeEnabled();
         await expect(page.getByPlaceholder('正文内容')).toHaveValue('已提交但结果未知的正文');

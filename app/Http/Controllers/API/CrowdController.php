@@ -49,7 +49,6 @@ class CrowdController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string|max:100',
             'crowd_id' => 'integer|required',
             'crowd_olo' => 'integer|required|max:1000000|min:1',
         ]);
@@ -190,7 +189,7 @@ class CrowdController extends Controller
         }
 
         //检查管理员权限
-        if (!in_array($user->admin, [99, 20, 10])) {
+        if (! $user->allowsAdmin('admin')) {
             return response()->json(
                 [
                     'code' => ResponseCode::ADMIN_UNAUTHORIZED,

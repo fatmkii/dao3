@@ -77,7 +77,7 @@ class UserController extends Controller
     public function show(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
+            'binggan' => 'sometimes|string',
         ]);
 
         $user = $request->user(); //从sanctum的token获得饼干
@@ -87,9 +87,6 @@ class UserController extends Controller
                 [
                     'code' => ResponseCode::USER_NOT_FOUND,
                     'message' => ResponseCode::$codeMap[ResponseCode::USER_NOT_FOUND],
-                    'data' => [
-                        'binggan' => $user->binggan,
-                    ],
                 ],
                 401
             );
@@ -103,9 +100,6 @@ class UserController extends Controller
                 [
                     'code' => ResponseCode::USER_BANNED,
                     'message' => ResponseCode::$codeMap[ResponseCode::USER_BANNED],
-                    'data' => [
-                        'binggan' => $user->binggan,
-                    ],
                 ],
                 401
             );
@@ -113,7 +107,7 @@ class UserController extends Controller
 
 
         //确认饼干是否一致
-        if ($user->binggan != $request->get('binggan')) {
+        if ($request->has('binggan') && $user->binggan !== $request->get('binggan')) {
             return response()->json(
                 [
                     'code' => ResponseCode::CANNOTLOGIN,
@@ -124,7 +118,7 @@ class UserController extends Controller
         }
 
         //如果持有管理员token，使admin属性暴露，追加admin_forums属性
-        if ($user->tokenCan('forum_admin')) {
+        if ($user->allowsAdmin('forum_admin')) {
             $user->makeVisible('admin');
             $user->append('admin_forums');
         }
@@ -158,6 +152,7 @@ class UserController extends Controller
 
         $data = [
             'binggan' => $user,
+            ...($request->hasSession() && $request->boolean('initialize') ? ['own_binggan' => $user->binggan] : []),
             'pingbici' => $pingbici_data,
             'my_emoji_version' => $my_emoji_version,
             'emoji_excluded' => $emoji_excluded,
@@ -279,7 +274,8 @@ class UserController extends Controller
             DB::rollback();
             throw $e;
         }
-        $token = $user->createToken($binggan, ['normal'])->plainTextToken;
+        $request->attributes->set('new_binggan', $user->binggan);
+        \App\Services\WebSession::login($request, $user);
         $this->registration->complete($user, $request->ip());
 
         return response()->json(
@@ -288,7 +284,6 @@ class UserController extends Controller
                 'message' => '领取饼干成功！建议在个人中心设置密码哦。（新饼干24小时内暂时不能发帖）',
                 'data' => [
                     'binggan' => $binggan,
-                    'token' => $token,
                 ],
             ],
             200
@@ -298,7 +293,6 @@ class UserController extends Controller
     public function reward(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'post_floor_message' => 'required|string',
             'coin' => 'required|integer|min:1|max:1000000',
             'forum_id' => 'required|integer',
@@ -441,7 +435,6 @@ class UserController extends Controller
                 'code' => ResponseCode::SUCCESS,
                 'message' => '打赏成功！对方获得' . $request->coin . '个奥利奥，你减少了' . $coin_pay . '个奥利奥',
                 'data' => [
-                    'binggan' => $user->binggan,
                     'coin' => $request->coin
                 ]
             ],
@@ -452,7 +445,6 @@ class UserController extends Controller
     public function water_unlock(Request $request, AntiSpamService $antiSpam)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'captcha_key' => 'required|string|max:64',
             'captcha_code' => 'required|string|max:16',
             'type' => 'required|in:new_post,hongbao_store',
@@ -476,7 +468,6 @@ class UserController extends Controller
     public function pingbici_set(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'use_pingbici' => 'required|boolean',
             'title_pingbici' => 'array',
             'content_pingbici' => 'array',
@@ -565,7 +556,6 @@ class UserController extends Controller
     public function pingbici_add(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'content_pingbici' => 'required|string',
         ]);
 
@@ -649,7 +639,6 @@ class UserController extends Controller
     public function my_emoji_add(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'my_emoji' => 'required|string',
         ]);
 
@@ -719,7 +708,6 @@ class UserController extends Controller
     public function my_emoji_set(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'my_emoji' => 'array',
             'emoji_excluded' => 'array',
         ]);
@@ -941,7 +929,7 @@ class UserController extends Controller
                 ->get();
         }
 
-        $binggan = $request->mode === 'mine' ? $request->user()->binggan : $request->query('binggan');
+        $binggan = $request->user('sanctum')?->binggan;
         if ($binggan) {
             foreach ($loudspeakers as $loudspeaker) {
                 $loudspeaker->setBinggan($binggan);
@@ -961,7 +949,6 @@ class UserController extends Controller
     public function create_loudspeaker(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'sub_id' => 'nullable|integer',
             'content' => 'required|string|max:100',
             'color' => 'nullable|string|max:8',
@@ -990,7 +977,7 @@ class UserController extends Controller
             ]);
         }
 
-        if ($request->sub_id && $request->sub_id >= 10 && $user->admin != 99) {
+        if ($request->sub_id && $request->sub_id >= 10 && ! $user->allowsAdmin('super_admin')) {
             //只有超管可以发布置顶大喇叭(sub_id>=10)
             return response()->json([
                 'code' => ResponseCode::ADMIN_UNAUTHORIZED,
@@ -1050,7 +1037,6 @@ class UserController extends Controller
     public function repeal_loudspeaker(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'loudspeaker_id' => 'required|integer',
             'confirm_penalty' => 'nullable|boolean', //前端确认是否接受撤回的惩罚
         ]);
@@ -1130,9 +1116,6 @@ class UserController extends Controller
     //获得已经获得的成就数据
     public function show_medals(Request $request)
     {
-        $request->validate([
-            'binggan' => 'required|string',
-        ]);
 
         $user = $request->user();
 
@@ -1152,7 +1135,6 @@ class UserController extends Controller
     public function show_medal_progress(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'medal_id' => 'required|integer',
         ]);
 
@@ -1227,7 +1209,6 @@ class UserController extends Controller
     public function bank_deposit(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'olo' => 'required|integer|max:1000000|min:10',
             'description' => 'nullable|string|max:50',
             'expire_date' => 'required|date_format:Y-m-d H:i:s', //到期时间
@@ -1291,7 +1272,6 @@ class UserController extends Controller
     public function bank_withdraw(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'deposit_id' => 'required|integer',
             'confirm_penalty' => 'required|boolean', //前端确认是否接受提前支取的惩罚
         ]);
@@ -1336,9 +1316,6 @@ class UserController extends Controller
     //显示所有银行存款
     public function show_bank_deposit(Request $request)
     {
-        $request->validate([
-            'binggan' => 'required|string',
-        ]);
 
         $user = $request->user();
         $user_bank = UserBank::where('user_id', $user->id)->where('is_deleted', false)->get();
@@ -1356,7 +1333,6 @@ class UserController extends Controller
     public function user_lv_up(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'mode' => 'required|string',
         ]);
 
@@ -1495,9 +1471,6 @@ class UserController extends Controller
     //显示饼干等级
     public function user_lv_show(Request $request)
     {
-        $request->validate([
-            'binggan' => 'required|string',
-        ]);
 
         $user = $request->user();
 
@@ -1526,7 +1499,6 @@ class UserController extends Controller
     public function create_custom(Request $request)
     {
         $validated = $request->validate([
-            'binggan' => 'required|string',
             'binggan_apply' => 'required|string|alpha_dash|max:16|min:7',
             'password' => 'required|string|alpha_dash|max:20|min:7',
             'transfer_binggan' => 'required|boolean',
@@ -1557,9 +1529,6 @@ class UserController extends Controller
     //查询自定义大乱斗角色
     public function my_battle_chara_show(Request $request)
     {
-        $request->validate([
-            'binggan' => 'required|string',
-        ]);
 
         $user = $request->user();
 
@@ -1578,7 +1547,6 @@ class UserController extends Controller
     public function my_battle_chara_set(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'chara_id' => 'required|integer',
             'name' => 'required|string|max:50',
             'heads' => 'required|array|max:1000',

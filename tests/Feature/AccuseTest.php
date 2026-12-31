@@ -619,7 +619,7 @@ class AccuseTest extends TestCase
             'tokenable_id' => $this->target->id,
             'client_type' => 'android',
         ]);
-        $this->assertDatabaseHas('personal_access_tokens', ['id' => $webTokenId, 'client_type' => 'web']);
+        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $webTokenId, 'client_type' => 'web']);
     }
 
     public function test_store_rejects_post_that_does_not_belong_to_thread(): void

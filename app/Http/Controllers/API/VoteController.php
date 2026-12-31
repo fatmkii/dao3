@@ -44,7 +44,6 @@ class VoteController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string|max:100',
             'vote_question_id' => 'integer|required',
             'vote_options' => 'array|required',
         ]);

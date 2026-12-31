@@ -38,9 +38,6 @@ class CheckBinggan
                 [
                     'code' => ResponseCode::USER_BANNED,
                     'message' => ResponseCode::$codeMap[ResponseCode::USER_BANNED],
-                    'data' => [
-                        'binggan' => $user->binggan,
-                    ], //这里不返回401，因为在/user/show路由那里必然返回401。避免前端多次弹出401错误的弹窗。
                 ],
             );
         }

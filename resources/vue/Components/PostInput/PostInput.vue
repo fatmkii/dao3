@@ -215,6 +215,13 @@ function openRecordingFromInput() {
 const nicknameInput = ref<string>(props.initialValue?.nickname ?? (userStore.userData.binggan.nickname || '= ='))
 const titleInput = ref<string>(props.initialValue?.title ?? '')
 const contentInput = ref<string>(props.initialValue?.content ?? '')
+import { editors } from '@/js/func/drafts'
+const originalContent = contentInput.value
+const readDraft = () => props.mode === 'edit_thread'
+    ? (contentInput.value === originalContent ? '' : contentInput.value)
+    : [titleInput.value, contentInput.value].filter(Boolean).join('\n')
+editors.add(readDraft)
+onBeforeUnmount(() => editors.delete(readDraft))
 const scheduledDateInput = ref<string | null>(null)
 const postWithAdmin = ref<boolean>(false)
 

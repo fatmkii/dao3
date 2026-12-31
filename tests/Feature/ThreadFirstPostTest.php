@@ -144,7 +144,7 @@ class ThreadFirstPostTest extends TestCase
     public function test_non_authors_including_admins_cannot_edit_even_with_a_forged_cookie(): void
     {
         foreach ([0, 99] as $admin) {
-            Sanctum::actingAs(User::factory()->create(['admin' => $admin, 'coin' => 3000]), ['*']);
+            Sanctum::actingAs(User::factory()->create(['password' => 'test', 'admin' => $admin, 'coin' => 3000]), ['*']);
             $this->getJson($this->url('/edit').'?binggan='.$this->author->binggan)->assertJsonPath('code', ResponseCode::POST_UNAUTHORIZED);
             $this->putJson($this->url(), $this->editBody() + ['binggan' => $this->author->binggan])->assertJsonPath('code', ResponseCode::POST_UNAUTHORIZED);
         }
@@ -158,6 +158,53 @@ class ThreadFirstPostTest extends TestCase
         $this->putJson($this->url(), $this->editBody())->assertJsonPath('code', ResponseCode::POST_UNAUTHORIZED);
     }
 
+    public function test_only_current_super_admin_can_see_raw_post_author(): void
+    {
+        $url = '/api/threads/10001';
+        $field = 'data.posts_data.data.0.created_binggan';
+        foreach ([0, 1, 10, 20, 99] as $role) {
+            $reader = User::factory()->create(['password' => 'set', 'admin' => $role]);
+            $response = $this->browser($reader)->getJson($url)->assertJsonPath('code', 200);
+            if ($role !== 99) {
+                $response->assertJsonMissingPath($field);
+
+                continue;
+            }
+            $response->assertJsonPath($field, $this->author->binggan);
+            $reader->forceFill(['admin' => 20])->save();
+            $this->browser($reader->refresh())->getJson($url)->assertJsonPath('code', 200)->assertJsonMissingPath($field);
+        }
+
+        $admin = User::factory()->create(['password' => 'set', 'admin' => 99]);
+        $mobile = app(\App\Services\MobileSessionService::class)->create($admin, 'test', 'test', '1');
+        $admin->tokens()->firstOrFail()->forceFill(['abilities' => ['forum_admin']])->save();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($mobile['access_token'])->getJson($url)->assertJsonPath('code', 200)->assertJsonMissingPath($field);
+    }
+
+    public function test_session_history_access_tracks_role_and_forum_revocation(): void
+    {
+        $this->putJson($this->url(), $this->editBody())->assertJsonPath('code', 200);
+        $this->post->forceFill(['is_deleted' => 1])->saveQuietly();
+        foreach ([0, 1, 10, 20, 99] as $role) {
+            $reader = User::factory()->create(['password' => 'set', 'admin' => $role]);
+            $permission = new Admin;
+            $permission->forceFill(['user_id' => $reader->id, 'name' => '版管', 'forums' => [$this->forum->id]])->save();
+            $response = $this->browser($reader->refresh())->getJson($this->url('/history'));
+            if ($role === 0) {
+                $response->assertJsonPath('code', ResponseCode::POST_UNAUTHORIZED)->assertJsonMissingPath('data');
+
+                continue;
+            }
+            $response->assertJsonPath('data.versions.0.content', 'A');
+            $permission->forceFill(['forums' => [$this->forum->id + 1]])->save();
+            $this->app['auth']->forgetGuards();
+            $this->getJson('/api/session')->assertJsonPath('data.authenticated', false);
+            $this->browser($reader->refresh())->getJson($this->url('/history'))
+                ->assertJsonPath('code', ResponseCode::POST_UNAUTHORIZED)->assertJsonMissingPath('data');
+        }
+    }
+
     public function test_deleted_first_post_history_is_only_visible_to_author_and_authorized_admin(): void
     {
         $this->putJson($this->url(), $this->editBody())->assertJsonPath('code', 200);
@@ -168,7 +215,7 @@ class ThreadFirstPostTest extends TestCase
             $this->putJson($this->url(), $this->editBody())->assertJsonPath('code', ResponseCode::POST_UNAUTHORIZED);
             Sanctum::actingAs(User::factory()->create(), ['normal']);
             $this->getJson($this->url('/history'))->assertJsonPath('code', ResponseCode::POST_UNAUTHORIZED)->assertJsonMissingPath('data');
-            $admin = User::factory()->create(['admin' => 10]);
+            $admin = User::factory()->create(['password' => 'test', 'admin' => 10]);
             $permission = new Admin;
             $permission->forceFill(['user_id' => $admin->id, 'name' => '版管', 'forums' => [$this->forum->id]])->save();
             Sanctum::actingAs($admin, ['forum_admin']);
@@ -288,9 +335,9 @@ class ThreadFirstPostTest extends TestCase
             ->assertJsonPath('data.your_post_floors', [0]);
 
         $this->getJson($url)
-            ->assertJsonMissingPath('data.thread_data.is_your_thread')
-            ->assertJsonPath('data.posts_data.data.0.is_your_post', null)
-            ->assertJsonPath('data.your_post_floors', []);
+            ->assertJsonPath('data.thread_data.is_your_thread', true)
+            ->assertJsonPath('data.posts_data.data.0.is_your_post', true)
+            ->assertJsonPath('data.your_post_floors', [0]);
 
         $reader = User::factory()->create();
         Sanctum::actingAs($reader, ['normal']);

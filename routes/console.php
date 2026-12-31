@@ -25,3 +25,15 @@ Schedule::call(function () {
 Schedule::call(function () {
     Loudspeaker::where('expire_date', "<", Carbon::now())->delete();
 })->everyMinute();
+
+Schedule::call(function () {
+    if (config('session.driver') !== 'database') {
+        return;
+    }
+    $cutoff = now()->subMinutes(config('session.lifetime'))->timestamp;
+    do {
+        $deleted = \Illuminate\Support\Facades\DB::connection(config('session.connection'))->table(config('session.table'))
+            ->where('last_activity', '<=', $cutoff)->limit(1000)->delete();
+    } while ($deleted === 1000);
+})->name('web-sessions:prune')->hourly()->withoutOverlapping()
+    ->onFailure(fn () => Log::error('Web session pruning failed'));

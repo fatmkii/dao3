@@ -20,6 +20,7 @@ class WebAuthScriptTest {
         assertTrue(message.contains("\"pendingStorageNamespaces\":[\"old-one\"]"))
         assertTrue(message.contains("\"themeName\":\"green\""))
         assertTrue(message.contains("\"recordingSupported\":true"))
+        assertTrue(message.contains("\"passwordChangeSupported\":true"))
         assertFalse(message.contains("</script>"))
     }
 

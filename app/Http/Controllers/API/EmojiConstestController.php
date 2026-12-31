@@ -72,9 +72,6 @@ class EmojiConstestController extends Controller
 
     public function show_user_votes(Request $request)
     {
-        $request->validate([
-            'binggan' => 'required|string',
-        ]);
 
         $user = $request->user();
         $user_vote_total = EmojiContestUserTotal::where('user_id', $user->id)
@@ -94,7 +91,6 @@ class EmojiConstestController extends Controller
     public function user_vote(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'emoji_group_id' => 'required|integer',
             'emoji_id' => 'required|integer',
             'olo' => 'required|integer|min:100|max:1000000',

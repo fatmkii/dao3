@@ -97,7 +97,6 @@ import { createMedalPoster, setUserOloPoster, transferThreadPoster, unlockUuidPo
 import { inputNumberFormat, inputNumberParse } from '@/js/func/inputNumberFormat'
 import { useCommonStore } from '@/stores/common'
 import { useForumsStore } from '@/stores/forums'
-import { useUserStore } from '@/stores/user'
 import { FButton, FInput } from '@custom'
 import { useRequest } from 'alova'
 import { NDivider, NFlex, NForm, NFormItem, NInputNumber, NSelect, NSwitch, NText, NA, type FormInst, type FormRules, } from 'naive-ui'
@@ -105,7 +104,6 @@ import { computed, ref } from 'vue'
 import InviteGeneratorForm from './InviteGeneratorForm.vue'
 
 //基础数据
-const userStore = useUserStore()
 const commonStore = useCommonStore()
 const forumsStore = useForumsStore()//各版数据的store
 const uuidFormRef = ref<FormInst | null>(null)
@@ -231,7 +229,6 @@ function setUserOloHandle() {
             return
         } else {
             const params: setUserOloParams = {
-                binggan: userStore.binggan!,
                 binggan_target: oloFormInput.value.binggan,
                 olo_num: oloFormInput.value.olo!,
                 olo_message: oloFormInput.value.message,
@@ -267,7 +264,6 @@ function unlockUuidHandle() {
             return
         } else {
             const params: unlockUuidParams = {
-                binggan: userStore.binggan!,
                 uuid: uuidFormInput.value.uuid,
             }
             unlockUuidPosterSend(params)
@@ -289,7 +285,6 @@ function transferThreadHandle() {
             return
         } else {
             const params: transferThreadParams = {
-                binggan: userStore.binggan!,
                 thread_id: transferFormInput.value.thread_id!,
                 forum_id: transferFormInput.value.forum_id,
                 nissin_clear: transferFormInput.value.nissin_clear,
@@ -318,7 +313,6 @@ function createMedalHandle() {
             return
         } else {
             const params: createMedalParams = {
-                binggan: userStore.binggan!,
                 binggan_target: medalFormInput.value.binggan,
                 medal_id: medalFormInput.value.medalId,
             }

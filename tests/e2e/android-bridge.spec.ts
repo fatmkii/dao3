@@ -524,3 +524,37 @@ test.describe('Android App bridge', () => {
         await expect(page.getByText('定制饼干', { exact: true })).toBeHidden();
     });
 });
+
+for (const native of [true, false]) {
+    test('Android password change with native rotation ' + native, async ({ page }) => {
+        await installMessagePortAndroidBridge(page, { passwordChangeSupported: native });
+        await page.route('**://*/api/**', route => route.fulfill({ json: { code: 200, data: [] } }));
+        await mockEmptyMyEmoji(page);
+        await mockAuthenticatedUser(page);
+        let requests = 0;
+        await page.route('**/api/set_password', route => {
+            requests++;
+            expect(route.request().headers().authorization).toBe('Bearer expired-token');
+            expect(route.request().postDataJSON()).not.toHaveProperty('refresh_token');
+            return route.fulfill({ json: { code: 200, data: null, message: '密码已更新' } });
+        });
+        await page.goto('/user-center');
+        await page.getByText('密码设定', { exact: true }).first().click();
+        await page.getByPlaceholder('7~20个字符(字母、数字、下划线)').fill('fixture123');
+        await page.getByPlaceholder('再次输入密码').fill('fixture123');
+        await page.getByRole('button', { name: '提交', exact: true }).click();
+        if (native) {
+            await expect(page.getByText('密码已更新，其他登录已撤销')).toBeVisible();
+            const changes = (await bridgeMessages(page)).filter(message => message.type === 'changePassword');
+            expect(changes).toHaveLength(1);
+            expect(Object.keys(changes[0].payload!).sort()).toEqual(['id', 'old', 'password']);
+            expect(requests).toBe(0);
+        } else {
+            await expect(page.getByText(/成功后需用饼干和新密码重新登录一次/)).toBeVisible();
+            expect(requests).toBe(0);
+            await page.getByRole('button', { name: '继续' }).click();
+            await expect.poll(async () => (await bridgeMessages(page)).some(message => message.type === 'authExpired')).toBe(true);
+            expect(requests).toBe(1);
+        }
+    });
+}

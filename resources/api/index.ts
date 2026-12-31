@@ -4,7 +4,9 @@ import GlobalFetch from 'alova/GlobalFetch';
 import VueHook from 'alova/vue';
 import { useCommonStore } from '@/stores/common';
 import { useAndroidAppBridge } from '@/composables/useAndroidAppBridge';
-import { getAccessToken } from '@/js/androidAuth';
+import { getAccessToken, isAndroidApp } from '@/js/androidAuth';
+
+import { csrf, loginContext, sessionBlocked, recheckSession } from '@/js/webSession'
 
 async function recoverAndroidAuthentication(method: Method) {
     const { isAndroidApp, requestAuthRefresh } = useAndroidAppBridge()
@@ -35,11 +37,22 @@ async function recoverAndroidAuthentication(method: Method) {
 export const commonAlova = createAlova({
     statesHook: VueHook,
     requestAdapter: GlobalFetch(),
-    beforeRequest: (method) => {
+    beforeRequest: async (method) => {
+        if (new URL(method.url, location.origin).origin !== location.origin || sessionBlocked()) throw new Error('请求已暂停')
+        method.config.redirect = 'error'
         method.config.headers.Accept = 'application/json';
         const token = getAccessToken()
+        if (isAndroidApp() && !token) throw new Error('请重新导入饼干')
         if (token) {
             method.config.headers.Authorization = 'Bearer ' + token
+            method.config.credentials = 'omit'
+        } else {
+            const context = loginContext()
+            if (context) method.config.headers['X-Login-Context'] = context
+            if (!['GET', 'HEAD'].includes(method.type)) {
+                method.config.headers['X-XSRF-TOKEN'] = await csrf()
+                if (sessionBlocked()) throw new Error('登录已变化')
+            }
         }
     },
     responded: {
@@ -47,7 +60,17 @@ export const commonAlova = createAlova({
         // 当使用GlobalFetch请求适配器时，第一个参数接收Response对象
         // 第二个参数为当前请求的method实例，你可以用它同步请求前后的配置信息
         onSuccess: async (response, method) => {
+            if (sessionBlocked()) throw new Error('登录已变化')
             const commonStore = useCommonStore()
+            if (!isAndroidApp() && [419, 409].includes(response.status)) {
+                await recheckSession()
+                if (!sessionBlocked() && response.status === 419) {
+                    await csrf(true)
+                    window.$message.warning('页面验证已过期，请核实结果后手动重试')
+                }
+                throw new Error('请求已中止')
+            }
+            if (response.status >= 500 && /logout|set_password/.test(method.url)) await recheckSession()
             if (response.status >= 400) {
                 commonStore.requestErrorCode = response.status
 
@@ -55,7 +78,9 @@ export const commonAlova = createAlova({
                     const recovery = await recoverAndroidAuthentication(method)
                     if (recovery.handled) return recovery.data
                     if (!useAndroidAppBridge().isAndroidApp.value) {
-                        commonStore.unauthModalShow = true //弹出饼干需要重新导入的modal
+                        await recheckSession()
+                        if (!sessionBlocked() && loginContext()) window.$message.warning('操作未确认，请核实后手动重试')
+                        if (!sessionBlocked() && !loginContext()) commonStore.unauthModalShow = true
                     }
                     throw new Error(response.statusText, { cause: { code: response.status } });
                 }
@@ -80,7 +105,9 @@ export const commonAlova = createAlova({
                     const recovery = await recoverAndroidAuthentication(method)
                     if (recovery.handled) return recovery.data
                     if (!useAndroidAppBridge().isAndroidApp.value) {
-                        commonStore.unauthModalShow = true //弹出饼干需要重新导入的modal
+                        await recheckSession()
+                        if (!sessionBlocked() && loginContext()) window.$message.warning('操作未确认，请核实后手动重试')
+                        if (!sessionBlocked() && !loginContext()) commonStore.unauthModalShow = true
                     }
                     throw new Error(json.message, { cause: { code: json.code } });
                 }
@@ -94,6 +121,7 @@ export const commonAlova = createAlova({
                 window.$message.success(json.message)
             }
 
+            if (sessionBlocked()) throw new Error('登录已变化')
             return json.data;
         },
 
@@ -101,6 +129,7 @@ export const commonAlova = createAlova({
         // 请求错误时将会进入该拦截器。
         // 第二个参数为当前请求的method实例，你可以用它同步请求前后的配置信息
         onError: (error, method) => {
+            if (/logout|set_password/.test(method.url)) void recheckSession().catch(() => undefined)
             window.$message.error('嗷！好像网络出错了。')
             throw error
         },
@@ -112,12 +141,13 @@ export const commonAlova = createAlova({
             // 处理请求完成逻辑
         }
     },
-    errorLogger: process.env.NODE_ENV === 'development',
-    cacheLogger: process.env.NODE_ENV === 'development'
+    errorLogger: false,
+    cacheLogger: false
 });
 
 //发送到外部的api的实例，不使用通用拦截器
 export const externalAlova = createAlova({
+    beforeRequest: method => { method.config.credentials = 'omit' },
     statesHook: VueHook,
     requestAdapter: GlobalFetch(),
 
@@ -134,6 +164,7 @@ export const externalAlova = createAlova({
         // 请求错误时将会进入该拦截器。
         // 第二个参数为当前请求的method实例，你可以用它同步请求前后的配置信息
         onError: (error, method) => {
+            if (/logout|set_password/.test(method.url)) void recheckSession().catch(() => undefined)
             window.$message.error('嗷！好像网络出错了。')
             throw error
         },
@@ -145,8 +176,8 @@ export const externalAlova = createAlova({
             // 处理请求完成逻辑
         }
     },
-    errorLogger: process.env.NODE_ENV === 'development',
-    cacheLogger: process.env.NODE_ENV === 'development'
+    errorLogger: false,
+    cacheLogger: false
 });
 
 
@@ -172,6 +203,6 @@ export const nonJsonAlova = createAlova({
             // 处理请求完成逻辑
         }
     },
-    errorLogger: process.env.NODE_ENV === 'development',
-    cacheLogger: process.env.NODE_ENV === 'development'
+    errorLogger: false,
+    cacheLogger: false
 });

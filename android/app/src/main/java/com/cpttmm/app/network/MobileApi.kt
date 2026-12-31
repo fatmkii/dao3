@@ -25,6 +25,8 @@ interface MobileApi {
 
     suspend fun refresh(domain: AppDomain, refreshToken: String): MobileSessionData
 
+    suspend fun changePassword(domain: AppDomain, access: String, refresh: String, old: String, password: String): MobileSessionData
+
     suspend fun logout(domain: AppDomain, refreshToken: String)
 
     suspend fun version(domain: AppDomain): MobileReleaseInfo

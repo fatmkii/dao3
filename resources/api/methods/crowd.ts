@@ -1,6 +1,4 @@
 import { commonAlova } from '@/api/index';
-import { useUserStore } from '@/stores/user';
-const userStore = useUserStore()
 
 //获取投票数据
 interface crowdData {
@@ -24,9 +22,7 @@ const crowdDataGetter = (crowd_id: number) => {
         'api/crowds/' + crowd_id,
         {
             name: 'crowdDataGetter-' + crowd_id,
-            params: {
-                binggan: userStore.binggan
-            },
+
             localCache: null,
             hitSource: [],
         }
@@ -39,7 +35,6 @@ const crowdDataGetter = (crowd_id: number) => {
 
 //用户参与众筹
 interface userCrowdParams {
-    binggan: string,
     crowd_id: number,
     crowd_olo: number,
 }
@@ -63,7 +58,6 @@ const userCrowdPoster = (params: userCrowdParams) => {
 
 //管理员中止众筹
 interface adminCrowdRepealParams {
-    binggan: string,
     crowd_id: number,
 }
 const adminCrowdRepealPoster = (params: adminCrowdRepealParams) => {

@@ -33,7 +33,6 @@
 import { captchaGetter } from '@/api/methods/common';
 import { waterUnlockPoster, type waterUnlockParams } from '@/api/methods/user';
 import { useCommonStore } from '@/stores/common';
-import { useUserStore } from '@/stores/user';
 import { FButton, FInput, FInputGroupLabel } from '@custom';
 import { useRequest } from 'alova';
 import { NCard, NFlex, NInputGroup, NModal, NText } from 'naive-ui';
@@ -41,7 +40,6 @@ import { computed, ref } from 'vue';
 
 //基础数据
 const commonStore = useCommonStore()
-const userStore = useUserStore()
 
 //组件props
 interface Props {
@@ -86,7 +84,6 @@ function waterUnlockHandle() {
         return
     }
     const params: waterUnlockParams = {
-        binggan: userStore.binggan!,
         captcha_code: captchaInput.value,
         captcha_key: captchaKey.value,
         type: props.type,

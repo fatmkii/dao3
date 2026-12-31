@@ -252,7 +252,6 @@ function accuseHandle() {
 function deletePostHandle() {
     function handle() {
         const params: deletePostParams = {
-            binggan: userStore.binggan!,
             thread_id: props.postData.thread_id,
             post_id: props.postData.id,
         }
@@ -281,7 +280,6 @@ function deletePostHandle() {
 function recoverPostHandle() {
     function handle() {
         const params: recoverPostParams = {
-            binggan: userStore.binggan!,
             thread_id: props.postData.thread_id,
             post_id: props.postData.id,
         }
@@ -544,7 +542,6 @@ function emojiAddHandle() {
         window.$message.error('已经添加过该表情包了')
     } else {
         const params: myEmojisAddParams = {
-            binggan: userStore.binggan!,
             my_emoji: newEmojiSrc!,
         }
         myEmojisAddPoster(params).then(() => userStore.refreshUserData())

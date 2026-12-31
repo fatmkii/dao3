@@ -1,3 +1,4 @@
+import { mockSession } from './fixtures/session';
 import { expect, test, type Page } from '@playwright/test';
 
 const inviteCode = 'f1'.repeat(16);
@@ -21,14 +22,17 @@ async function mockAccount(page: Page, admin = 0) {
 }
 
 test('a guest claims a binggan from the direct invite page and signs in', async ({ page }) => {
+    let session: string | null = null;
+    await mockSession(page, () => session);
     await mockAccount(page);
     const submittedCodes: string[] = [];
     await page.route('**/api/invite/redeem', route => {
         const { invite_code } = route.request().postDataJSON();
         submittedCodes.push(invite_code);
+        if (invite_code === inviteCode) session = 'claimed';
         return route.fulfill({
             json: invite_code === inviteCode
-                ? { code: 200, data: { binggan: 'newCookie', token: 'test-invite-token' } }
+                ? { code: 200, data: { binggan: 'newCookie' } }
                 : { code: 21403, message: '邀请码无效、已使用或已过期。' },
         });
     });
@@ -48,9 +52,9 @@ test('a guest claims a binggan from the direct invite page and signs in', async 
     await expect(page.getByText('newCookie', { exact: true })).toBeVisible();
     expect(submittedCodes).toEqual(['00'.repeat(16), inviteCode]);
     expect(await page.evaluate(() => [localStorage.getItem('Binggan'), localStorage.getItem('Token')]))
-        .toEqual(['newCookie', 'test-invite-token']);
+        .toEqual([null, null]);
 
-    await page.getByRole('button', { name: '关闭', exact: true }).click();
+    await page.getByRole('button', { name: '已保存饼干', exact: true }).click();
     await expect(page).toHaveURL(new URL('/', page.url()).href);
     await page.goto('/invite');
     await expect(page.getByText('请先退出当前饼干，再打开此页领取。')).toBeVisible();
@@ -62,9 +66,8 @@ test('a super admin can cancel, confirm and copy an invite for a repeat email', 
     await page.route(url => url.pathname === '/api/admin/actives', route => route.fulfill({
         json: { code: 200, data: { data: [], last_page: 1 } },
     }));
+    await mockSession(page);
     await page.addInitScript(() => {
-        localStorage.setItem('Binggan', 'testAdmin');
-        localStorage.setItem('Token', 'test-admin-token');
         Object.defineProperty(navigator, 'clipboard', {
             value: {
                 async writeText(text: string) {

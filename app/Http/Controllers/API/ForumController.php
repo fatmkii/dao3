@@ -102,7 +102,7 @@ class ForumController extends Controller
                     'message' => '本小岛需要饼干才能查看喔',
                 ]);
             }
-            if ($user->getCoin() < $CurrentForum->accessible_coin && !(in_array($user->admin, [99, 20, 10]))) {
+            if ($user->getCoin() < $CurrentForum->accessible_coin && ! ($user->allowsAdmin('admin'))) {
                 return response()->json([
                     'code' => ResponseCode::THREAD_UNAUTHORIZED,
                     'message' => sprintf("本小岛需要拥有大于%u奥利奥才能查看喔", $CurrentForum->accessible_coin),
@@ -152,9 +152,9 @@ class ForumController extends Controller
         $threads = $threads->orderBy('sub_id', 'desc')->orderBy('updated_at', 'desc')->paginate($threads_per_page);
 
         //如果有提供binggan，为每个thread输入binggan，用来判断is_your_thread（为前端提供是否是用户自己帖子的判据）
-        if ($request->query('binggan') && $request->delay) {
+        if ($request->delay && $request->query('binggan', $user->binggan) === $user->binggan) {
             foreach ($threads as $thread) {
-                $thread->setBinggan($request->query('binggan'));
+                $thread->setBinggan($user->binggan);
                 $thread->makeVisible('is_your_thread');
             }
         }

@@ -35,35 +35,38 @@ class MobileSessionController extends Controller
             'device_name' => 'required|string|max:100',
             'app_version' => 'required|string|max:50',
         ]);
-        $user = User::findByBinggan($validated['binggan']);
-        if (! $user) {
-            return $this->error(ResponseCode::USER_NOT_FOUND);
-        }
-        if (! $user->passwordMatches($validated['password'] ?? null)) {
-            return $this->error(ResponseCode::USER_PASSWORD_ERROR);
-        }
-        if ($user->is_banned) {
-            return $this->error(ResponseCode::USER_BANNED);
-        }
 
-        $session = $this->sessions->create(
-            $user,
-            $validated['installation_id'],
-            $validated['device_name'],
-            $validated['app_version'],
-        );
-        ProcessUserActive::dispatch([
-            'binggan' => $user->binggan,
-            'user_id' => $user->id,
-            'active' => '用户导入了饼干',
-            'content' => $request->ip(),
-        ]);
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($request, $validated) {
+            $user = User::where('binggan', $validated['binggan'])->lockForUpdate()->first();
+            if (! $user || $user->binggan !== $validated['binggan']) {
+                return $this->error(ResponseCode::USER_NOT_FOUND);
+            }
+            if ((! $user->is_banned && ! $user->loginAllowed()) || ! $user->passwordMatches($validated['password'] ?? null)) {
+                return $this->error(ResponseCode::USER_PASSWORD_ERROR);
+            }
+            if ($user->is_banned) {
+                return $this->error(ResponseCode::USER_BANNED);
+            }
 
-        return response()->json([
-            'code' => ResponseCode::SUCCESS,
-            'message' => '登录成功',
-            'data' => $session,
-        ]);
+            $session = $this->sessions->create(
+                $user,
+                $validated['installation_id'],
+                $validated['device_name'],
+                $validated['app_version'],
+            );
+            ProcessUserActive::dispatch([
+                'binggan' => $user->binggan,
+                'user_id' => $user->id,
+                'active' => '用户导入了饼干',
+                'content' => $request->ip(),
+            ])->afterCommit();
+
+            return response()->json([
+                'code' => ResponseCode::SUCCESS,
+                'message' => '登录成功',
+                'data' => $session,
+            ]);
+        });
     }
 
     public function refresh(Request $request): JsonResponse

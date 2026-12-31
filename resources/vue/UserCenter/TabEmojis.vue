@@ -208,7 +208,6 @@ function emojiSetHandle() {
         appendEmojiHandle()
     }
     const params: myEmojisSetParams = {
-        binggan: userStore.binggan!,
         my_emoji: emojiListInput.value.map(item => item.emojiSrc),
         emoji_excluded: emojiExcluded.value,
     }

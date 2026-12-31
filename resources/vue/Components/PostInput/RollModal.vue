@@ -42,7 +42,6 @@
 <script setup lang="ts">
 import { rollPostPoster, type rollPostParams } from '@/api/methods/posts';
 import { useCommonStore } from '@/stores/common';
-import { useUserStore } from '@/stores/user';
 import { FButton, FInput, FInputGroupLabel } from '@custom';
 import { useRequest } from 'alova';
 import { NCard, NFlex, NInputGroup, NInputNumber, NModal, NText } from 'naive-ui';
@@ -50,7 +49,6 @@ import { computed, ref } from 'vue';
 
 //基础数据
 const commonStore = useCommonStore()
-const userStore = useUserStore()
 
 //组件props
 interface Props {
@@ -110,7 +108,6 @@ function rollHandle() {
         return
     }
     const params: rollPostParams = {
-        binggan: userStore.binggan!,
         thread_id: props.threadId,
         forum_id: props.forumId,
         roll_name: rollNameInput.value,

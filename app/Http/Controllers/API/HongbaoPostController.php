@@ -36,7 +36,6 @@ class HongbaoPostController extends Controller
 
         $request->validate([
             'recording_id' => 'prohibited',
-            'binggan' => 'required|string',
             'forum_id' => 'required|integer',
             'thread_id' => 'required|integer',
             //红包相关验证
@@ -73,7 +72,7 @@ class HongbaoPostController extends Controller
 
         //判断是否达到可以访问板块的最少奥利奥
         if ($forum->accessible_coin > 0) {
-            if ($user->getCoin() < $forum->accessible_coin && !(in_array($user->admin, [99, 20, 10]))) {
+            if ($user->getCoin() < $forum->accessible_coin && ! ($user->allowsAdmin('admin'))) {
                 return response()->json([
                     'code' => ResponseCode::THREAD_UNAUTHORIZED,
                     'message' => sprintf("本小岛需要拥有大于%u奥利奥才能查看喔", $forum->accessible_coin),
@@ -83,7 +82,7 @@ class HongbaoPostController extends Controller
 
         //判断奥利奥锁定权限贴
         if ($thread->locked_by_coin > 0) {
-            if ($user->getCoin() < $thread->locked_by_coin && !(in_array($user->admin, [99, 20, 10]))) {
+            if ($user->getCoin() < $thread->locked_by_coin && ! ($user->allowsAdmin('admin'))) {
                 return response()->json([
                     'code' => ResponseCode::THREAD_UNAUTHORIZED,
                     'message' => sprintf("本贴需要拥有大于%u奥利奥才能查看喔", $thread->locked_by_coin),
@@ -93,7 +92,7 @@ class HongbaoPostController extends Controller
 
         //判断是否私密主题 
         if ($thread->is_private == true) {
-            if ($user->binggan != $thread->created_binggan && $user->admin != 99) {
+            if ($user->binggan != $thread->created_binggan && ! $user->allowsAdmin('super_admin')) {
                 return response()->json([
                     'code' => ResponseCode::THREAD_IS_PRIVATE,
                     'message' => '本贴是私密主题，只有发帖者可以查看喔',
@@ -183,7 +182,6 @@ class HongbaoPostController extends Controller
         $request->validate([
             'recording_id' => 'prohibited',
             //一般回复的验证
-            'binggan' => 'required|string',
             'forum_id' => 'required|integer',
             'thread_id' => 'required|integer',
             'content' => 'required|string|max:20000',
@@ -199,6 +197,9 @@ class HongbaoPostController extends Controller
         $user = $request->user();
 
         $thread = Thread::find($request->thread_id);
+        if ($thread && $request->post_with_admin && ($request->forum_id != $thread->forum_id || ! $user->managesForum($thread->forum_id))) {
+            return response()->json(['code' => ResponseCode::ADMIN_UNAUTHORIZED, 'message' => ResponseCode::$codeMap[ResponseCode::ADMIN_UNAUTHORIZED]]);
+        }
         if (!$thread || $thread->is_delay == 1 || $thread->is_deleted != 0) {
             return response()->json([
                 'code' => ResponseCode::THREAD_NOT_FOUND,
@@ -217,7 +218,7 @@ class HongbaoPostController extends Controller
 
         //判断是否达到可以访问板块的最少奥利奥
         if ($forum->accessible_coin > 0) {
-            if ($user->getCoin() < $forum->accessible_coin && !(in_array($user->admin, [99, 20, 10]))) {
+            if ($user->getCoin() < $forum->accessible_coin && ! ($user->allowsAdmin('admin'))) {
                 return response()->json([
                     'code' => ResponseCode::THREAD_UNAUTHORIZED,
                     'message' => sprintf("本小岛需要拥有大于%u奥利奥才能查看喔", $forum->accessible_coin),
@@ -227,7 +228,7 @@ class HongbaoPostController extends Controller
 
         //判断奥利奥锁定权限贴
         if ($thread->locked_by_coin > 0) {
-            if ($user->getCoin() < $thread->locked_by_coin && !(in_array($user->admin, [99, 20, 10]))) {
+            if ($user->getCoin() < $thread->locked_by_coin && ! ($user->allowsAdmin('admin'))) {
                 return response()->json([
                     'code' => ResponseCode::THREAD_UNAUTHORIZED,
                     'message' => sprintf("本贴需要拥有大于%u奥利奥才能查看喔", $thread->locked_by_coin),

@@ -16,7 +16,7 @@ class ThreadReadAccess
         if (! $forum) {
             self::deny(ResponseCode::FORUM_NOT_FOUND);
         }
-        if ($thread->is_deleted != 0 && $user?->admin != 99) {
+        if ($thread->is_deleted != 0 && ! $user?->allowsAdmin('super_admin')) {
             self::deny(ResponseCode::THREAD_NOT_FOUND);
         }
         if (! $forum->is_anonymous && ! $user) {
@@ -26,7 +26,7 @@ class ThreadReadAccess
             if (! $user) {
                 self::deny(ResponseCode::USER_NOT_FOUND, '本小岛需要饼干才能查看喔');
             }
-            if ($user->getCoin() < $forum->accessible_coin && ! in_array($user->admin, [99, 20, 10])) {
+            if ($user->getCoin() < $forum->accessible_coin && ! $user->allowsAdmin('admin')) {
                 self::deny(ResponseCode::THREAD_UNAUTHORIZED, sprintf('本小岛需要拥有大于%u奥利奥才能查看喔', $forum->accessible_coin));
             }
         }
@@ -34,7 +34,7 @@ class ThreadReadAccess
             if (! $user) {
                 self::deny(ResponseCode::USER_NOT_FOUND, '本贴需要饼干才能查看喔');
             }
-            if ($user->getCoin() < $thread->locked_by_coin && ! in_array($user->admin, [99, 20, 10])) {
+            if ($user->getCoin() < $thread->locked_by_coin && ! $user->allowsAdmin('admin')) {
                 self::deny(ResponseCode::THREAD_UNAUTHORIZED, sprintf('本贴需要拥有大于%u奥利奥才能查看喔', $thread->locked_by_coin));
             }
         }
@@ -42,11 +42,11 @@ class ThreadReadAccess
             if (! $user) {
                 self::deny(ResponseCode::USER_NOT_FOUND, '本贴需要饼干才能查看喔');
             }
-            if ($user->binggan != $thread->created_binggan && ! in_array($user->admin, [99, 20])) {
+            if ($user->binggan != $thread->created_binggan && ! $user->allowsAdmin('senior_admin')) {
                 self::deny(ResponseCode::THREAD_IS_PRIVATE, '本贴是私密主题，只有发帖者可以查看喔');
             }
         }
-        if ($this->isNissined($thread) && $user?->admin != 99) {
+        if ($this->isNissined($thread) && ! $user?->allowsAdmin('super_admin')) {
             self::deny(ResponseCode::THREAD_WAS_NISSINED);
         }
     }

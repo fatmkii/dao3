@@ -245,6 +245,34 @@ class SecureAccountRepositoryTest {
         }
     }
 
+    @Test
+    fun passwordChangeRotatesOnlyTheSelectedAccount() = runBlocking {
+        withContext(Dispatchers.IO) {
+            val accountId = repository.saveSession(session("cookie")).accountId
+            val refreshed = session("cookie").copy(
+                accessToken = "refreshed-access",
+                refreshToken = "refreshed-refresh",
+            )
+            val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+            val auth = MobileAuthCoordinator(
+                api = RecordingApi(refreshedSession = refreshed),
+                accounts = repository,
+                preferences = GlobalPreferencesRepository(context),
+                registrationDeviceId = RegistrationDeviceIdProvider(context),
+            )
+
+            val other = repository.saveSession(session("other")).accountId
+            val accessToken = auth.changePassword(accountId, AppDomain.PRIMARY, "old", "new")
+            assertEquals(AccountTokens("access-other", "refresh-other"), repository.decryptedTokens(other))
+
+            assertEquals("refreshed-access", accessToken)
+            assertEquals(
+                AccountTokens("refreshed-access", "refreshed-refresh"),
+                repository.decryptedTokens(accountId),
+            )
+        }
+    }
+
     private fun session(binggan: String): MobileSessionData {
         return MobileSessionData(
             binggan = binggan,
@@ -290,6 +318,12 @@ class SecureAccountRepositoryTest {
 
         override suspend fun refresh(domain: AppDomain, refreshToken: String): MobileSessionData =
             refreshedSession ?: error("not used")
+
+        override suspend fun changePassword(domain: AppDomain, access: String, refresh: String, old: String, password: String): MobileSessionData {
+            assertEquals("access-cookie", access)
+            assertEquals("refresh-cookie", refresh)
+            return refreshedSession ?: error("Unexpected password change")
+        }
 
         override suspend fun logout(domain: AppDomain, refreshToken: String) {
             if (failLogout) error("offline")

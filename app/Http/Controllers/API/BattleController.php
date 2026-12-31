@@ -38,8 +38,8 @@ class BattleController extends Controller
         $battle_messages  = $battle->BattleMessages()->get(); //不要直接使用 $battle->BattleMessages，否则$battle变量也会包含BattleMessages
 
         //如果有提供binggan，为battle输入binggan，用来判断is_your_battle（为前端提供是否是用户自己帖子的判据）
-        if ($request->query('binggan')) {
-            $battle->setBinggan($request->query('binggan'));
+        if ($request->query('binggan', $request->user()->binggan) === $request->user()->binggan) {
+            $battle->setBinggan($request->user()->binggan);
         }
 
         return response()->json([
@@ -63,7 +63,6 @@ class BattleController extends Controller
 
         $request->validate([
             'recording_id' => 'prohibited',
-            'binggan' => 'required|string',
             'forum_id' => 'required|integer',
             'thread_id' => 'required|integer',
             'battle_olo' => 'required|integer|max:1000000|min:1',
@@ -147,7 +146,6 @@ class BattleController extends Controller
     public function challenger_roll(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'battle_id' => 'required|integer',
             'chara_id' => 'required|integer',
             'is_custom_chara' => 'nullable|boolean',

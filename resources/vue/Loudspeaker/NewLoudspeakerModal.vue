@@ -143,7 +143,6 @@ function newLoudspeakerHandle() {
             window.$message.error('请确认信息填写完整')
         } else {
             const params: newLoudspeakerParams = {
-                binggan: userStore.binggan!,
                 sub_id: userInput.value.subId,
                 content: userInput.value.content!,
                 color: useColor ? userInput.value.color : undefined,

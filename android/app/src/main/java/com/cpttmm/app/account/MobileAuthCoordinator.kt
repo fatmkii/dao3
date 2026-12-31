@@ -12,6 +12,8 @@ import com.cpttmm.app.preferences.GlobalPreferencesRepository
 import com.cpttmm.app.registration.RegistrationDeviceIdProvider
 import com.cpttmm.app.session.RefreshPolicy
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class MobileAuthCoordinator(
     private val api: MobileApi,
@@ -21,6 +23,17 @@ class MobileAuthCoordinator(
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
     private val refreshFlights = SingleFlight<String, String>()
+
+    private val sessionMutation = Mutex()
+
+    suspend fun changePassword(accountId: String, domain: AppDomain, old: String, password: String): String {
+        return sessionMutation.withLock {
+            val tokens = accounts.decryptedTokens(accountId) ?: throw MissingAccountSecretsException()
+            val session = api.changePassword(domain, tokens.accessToken, tokens.refreshToken, old, password)
+            accounts.saveSession(session)
+            session.accessToken
+        }
+    }
 
     suspend fun login(binggan: String, password: String?): SavedAccount {
         val session = api.login(
@@ -52,16 +65,18 @@ class MobileAuthCoordinator(
 
     suspend fun refresh(accountId: String, domain: AppDomain): String {
         return refreshFlights.run(accountId) {
-            val tokens = accounts.decryptedTokens(accountId) ?: throw MissingAccountSecretsException()
-            try {
-                val refreshedSession = api.refresh(domain, tokens.refreshToken)
-                accounts.saveSession(refreshedSession)
-                refreshedSession.accessToken
-            } catch (failure: Exception) {
-                if (!failure.isTerminalRefreshFailure()) throw failure
+            sessionMutation.withLock {
+                val tokens = accounts.decryptedTokens(accountId) ?: throw MissingAccountSecretsException()
+                try {
+                    val refreshedSession = api.refresh(domain, tokens.refreshToken)
+                    accounts.saveSession(refreshedSession)
+                    refreshedSession.accessToken
+                } catch (failure: Exception) {
+                    if (!failure.isTerminalRefreshFailure()) throw failure
 
-                accounts.invalidateSession(accountId)
-                throw MobileSessionExpiredException(failure)
+                    accounts.invalidateSession(accountId)
+                    throw MobileSessionExpiredException(failure)
+                }
             }
         }
     }

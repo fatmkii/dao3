@@ -384,7 +384,6 @@ class CommonController extends Controller
     public function store_hongbao_pool(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'olo' => 'required|integer',
             'message' => 'nullable|string|max:100',
             'thread_id' => 'required|integer',
@@ -395,7 +394,7 @@ class CommonController extends Controller
         $user = $request->user();
 
         //TODO 这里每次活动要改
-        if ($request->admin && $user->admin == 99) {
+        if ($request->admin && $user->allowsAdmin('super_admin')) {
             //管理员可以投入最初的30万
             $olo = 300000;
             $message = "我投入了300000个olo！\n" . PostContent::escape($request->message); //祝福池留言
@@ -404,7 +403,7 @@ class CommonController extends Controller
             $message = "我投入了1000个olo！\n" . PostContent::escape($request->message); //祝福池留言
         }
 
-        if (Carbon::now() < Carbon::create("2026-10-1 0:0:0") && $user->admin != 99) {
+        if (Carbon::now() < Carbon::create("2026-10-1 0:0:0") && !$user->allowsAdmin('super_admin')) {
             return response()->json([
                 'code' => ResponseCode::USER_CANNOT,
                 'message' => "本次活动尚未开始，请稍等喔",
@@ -492,10 +491,6 @@ class CommonController extends Controller
 
     public function get_hongbao_pool(Request $request)
     {
-        $request->validate([
-            'binggan' => 'required|string',
-
-        ]);
 
         $user = $request->user();
 

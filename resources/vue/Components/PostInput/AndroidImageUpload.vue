@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { uploadImagePoster, type uploadImageParams, uploadImageToPublicPoster, type uploadImageToPublicParams, URUSAI_MAX_FILE_SIZE, uploadImageToUrusaiPoster } from '@/api/methods/common'
 import { useCommonStore } from '@/stores/common'
-import { useUserStore } from '@/stores/user'
 import { FButton } from '@custom'
 import { NUpload, type UploadCustomRequestOptions } from 'naive-ui'
 import { computed, shallowRef, useTemplateRef } from 'vue'
@@ -18,7 +17,6 @@ const emit = defineEmits<{
 }>()
 
 const commonStore = useCommonStore()
-const userStore = useUserStore()
 const upload = useTemplateRef<InstanceType<typeof NUpload>>('upload')
 const uploading = shallowRef(false)
 const publicHostUrl = computed(() => commonStore.userCustom.imgHostAndroid === 'imgimg'
@@ -37,7 +35,6 @@ async function uploadImage({ file }: UploadCustomRequestOptions) {
     try {
         if (props.forumId === 419) {
             const params: uploadImageParams = {
-                binggan: userStore.binggan!,
                 file: file.file,
                 mode: 'img',
                 thread_id: props.threadId,

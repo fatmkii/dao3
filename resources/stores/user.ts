@@ -3,18 +3,19 @@ import { defineStore } from 'pinia'
 import { useRequest } from 'alova';
 import { myEmojiDataGetter, userDataGetter, type myEmojiData, type userData, type userDataResponse } from '@/api/methods/user';
 import { readMyEmojiCache, writeMyEmojiCache } from '@/js/func/myEmojiCache';
-import { getAccessToken, getBinggan } from '@/js/androidAuth';
+import { loginContext } from '@/js/webSession'
+import { androidNamespace, getBinggan } from '@/js/androidAuth';
 
 export const useUserStore = defineStore('userStore', () => {
 
     const userLoginStatus = shallowRef<boolean>(false)
 
-    const binggan = getBinggan()
-    const token = getAccessToken()
+    const binggan = shallowRef(getBinggan())
+    const cacheId = androidNamespace() ?? loginContext()
 
     // 表情包是可能达到30k字符的大字段，独立于普通用户数据保存和更新。
     // shallowRef只在替换整个数组时触发更新，避免为大量URL创建深层响应式代理。
-    const cachedMyEmoji = binggan ? readMyEmojiCache(binggan) : null
+    const cachedMyEmoji = cacheId ? readMyEmojiCache(cacheId) : null
     const myEmoji = shallowRef<string[]>(cachedMyEmoji?.emojis ?? [])
     const myEmojiVersion = shallowRef<string | null>(cachedMyEmoji?.version ?? null)
     // 缓存中的空数组也是有效数据，因此不能用数组长度判断是否已经准备完成。
@@ -72,8 +73,8 @@ export const useUserStore = defineStore('userStore', () => {
         myEmojiVersion.value = data.my_emoji_version
         myEmojiReady.value = true
 
-        if (binggan) {
-            writeMyEmojiCache(binggan, {
+        if (cacheId) {
+            writeMyEmojiCache(cacheId, {
                 version: data.my_emoji_version,
                 emojis: data.my_emoji,
             })
@@ -97,6 +98,10 @@ export const useUserStore = defineStore('userStore', () => {
     }
 
     userDataOnSuccess((event) => {
+        if (event.data.own_binggan) {
+            binggan.value = event.data.own_binggan
+            delete event.data.own_binggan
+        }
         // 本地存在同版本缓存时无需请求完整表情包；null版本同样可以表示有效的空表情包。
         const serverVersion = event.data.my_emoji_version
         if (myEmojiReady.value && myEmojiVersion.value === serverVersion) return
@@ -105,16 +110,23 @@ export const useUserStore = defineStore('userStore', () => {
         void fetchLatestMyEmoji().catch(() => undefined)
     })
 
-    if (binggan && token) {//Localstorage中有token和饼干才请求用户数据
+    window.addEventListener('forum-session-ended', () => {
+        binggan.value = null
+        userLoginStatus.value = false
+        rawUserData.value = userDataInit
+        myEmoji.value = []
+    })
+
+    if (cacheId) {
         userLoginStatus.value = true
         // /user/show只返回表情包版本，完整数据由上面的版本比较逻辑按需下载。
-        getUserData(binggan)
+        getUserData(!binggan.value)
     }
 
     //需要强制重新拉取user data时候用
     function refreshUserData() {
         // 手动刷新同样只获取版本号，避免反复传输完整表情包。
-        getUserData(binggan)
+        getUserData(!binggan.value)
     }
 
     //检查是否具有某个版面的管理员权限

@@ -482,30 +482,24 @@ class AccuseController extends Controller
         }
 
         return $user
-            && $user->tokenCan('senior_admin')
-            && $user->AdminPermissions
-            && in_array($accuse->forum_id, $user->AdminPermissions->forums ?? []);
+            && $user->managesForum($accuse->forum_id, 'senior_admin');
     }
 
     private function canAdmin($user, int $forumId): bool
     {
         return $user
-            && $user->tokenCan('admin')
-            && $user->AdminPermissions
-            && in_array($forumId, $user->AdminPermissions->forums ?? []);
+            && $user->managesForum($forumId, 'admin');
     }
 
     private function canForumAdmin($user, int $forumId): bool
     {
         return $user
-            && $user->tokenCan('forum_admin')
-            && $user->AdminPermissions
-            && in_array($forumId, $user->AdminPermissions->forums ?? []);
+            && $user->managesForum($forumId);
     }
 
     private function canHandleLoudspeaker($user): bool
     {
-        return $user && $user->tokenCan('admin');
+        return $user && $user->allowsAdmin('admin');
     }
 
     private function canManage($user, Accuse $accuse): bool
@@ -519,11 +513,11 @@ class AccuseController extends Controller
 
     private function adminForumIds($user): array
     {
-        if (!$user || !$user->tokenCan('forum_admin') || !$user->AdminPermissions) {
+        if (! $user || ! $user->allowsAdmin('forum_admin') || ! $user->AdminPermissions) {
             return [];
         }
 
-        return $user->AdminPermissions->forums ?? [];
+        return $user->managedForumIds();
     }
 
     private function error(int $code, ?string $message = null)

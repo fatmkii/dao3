@@ -1,6 +1,4 @@
 import { commonAlova } from '@/api/index';
-import { useUserStore } from '@/stores/user';
-const userStore = useUserStore()
 
 //获取大乱斗数据
 interface battleData {
@@ -27,15 +25,7 @@ const battleDataGetter = (battle_id: number) => {
         'api/battles/' + battle_id,
         {
             name: 'battleDataGetter-' + battle_id,
-            params: {
-                binggan: userStore.binggan
-            },
-            localCache: {
-                //持久化的缓存，即使浏览器刷新也不会消失。
-                //在它的onSuccess里面要设置，获得大乱斗数据判断，如果大乱斗还没关闭就立刻失效它的缓存
-                mode: 'restore',
-                expire: 60 * 10 * 1000,
-            },
+            localCache: null,
             hitSource: [],
         }
     )
@@ -48,15 +38,12 @@ const battleDataGetter = (battle_id: number) => {
 
 //发起大乱斗
 interface battleCreateParams {
-    binggan: string,
     forum_id: number,
     thread_id: number,
     battle_olo: number,
     chara_id: number,
     is_custom_chara: boolean,
     chara_group: number,
-    new_post_key: string,
-    timestamp: number,
 }
 const battleCreatePoster = (params: battleCreateParams) => {
     const methodInstance = commonAlova.Post(
@@ -77,7 +64,6 @@ const battleCreatePoster = (params: battleCreateParams) => {
 
 //挑战者加入大乱斗
 interface battleChanllengerRollParams {
-    binggan: string,
     battle_id: number,
     chara_id: number,
     is_custom_chara: boolean,

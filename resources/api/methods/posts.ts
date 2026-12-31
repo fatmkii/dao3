@@ -47,14 +47,11 @@ interface postData {
 interface newPostParams {
     content_version: 2,
     recording_id?: number,
-    binggan: string,
     forum_id: number,
     thread_id: number,
     content: string,
     nickname: string,
     post_with_admin: boolean,
-    new_post_key: string,
-    timestamp: number,
 }
 const newPostPoster = (params: newPostParams) => {
     const methodInstance = commonAlova.Post(
@@ -76,7 +73,6 @@ const newPostPoster = (params: newPostParams) => {
 
 //获取单个回复数据
 interface postParams {
-    binggan: string,
     thread_id: number,
     post_id: number,
 }
@@ -87,7 +83,6 @@ const postGetter = (params: postParams) => {
             //第三个参数是config
             name: 'postGetter',
             params: {
-                binggan: params.binggan,
                 thread_id: params.thread_id,
             },
             localCache: null,
@@ -101,8 +96,8 @@ const postGetter = (params: postParams) => {
 }
 
 
-export function postsBatchGetter(threadId: number, postIds: number[], binggan: string) {
-    const query = new URLSearchParams({ thread_id: String(threadId), binggan })
+export function postsBatchGetter(threadId: number, postIds: number[]) {
+    const query = new URLSearchParams({ thread_id: String(threadId) })
     postIds.forEach((id) => query.append('post_ids[]', String(id)))
     const method = commonAlova.Get<postData[]>('api/posts/batch?' + query.toString(), {
         localCache: null,
@@ -113,7 +108,6 @@ export function postsBatchGetter(threadId: number, postIds: number[], binggan: s
 
 //用户删除回复
 interface deletePostParams {
-    binggan: string,
     thread_id: number,
     post_id: number,
 }
@@ -121,7 +115,6 @@ const deletePostDeleter = (params: deletePostParams) => {
     const methodInstance = commonAlova.Delete(
         'api/posts/' + params.post_id,
         {
-            binggan: params.binggan,
             thread_id: params.thread_id,
         },
         {
@@ -140,7 +133,6 @@ const deletePostDeleter = (params: deletePostParams) => {
 
 //用户恢复已删除的回复
 interface recoverPostParams {
-    binggan: string,
     thread_id: number,
     post_id: number,
 }
@@ -148,7 +140,6 @@ const recoverPostPutter = (params: recoverPostParams) => {
     const methodInstance = commonAlova.Put(
         'api/posts/recover/' + params.post_id,
         {
-            binggan: params.binggan,
             thread_id: params.thread_id,
         },
         {
@@ -167,7 +158,6 @@ const recoverPostPutter = (params: recoverPostParams) => {
 
 //Roll点功能
 interface rollPostParams {
-    binggan: string,
     thread_id: number,
     forum_id: number,
     roll_name?: string,

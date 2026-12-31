@@ -19,7 +19,7 @@ class RegistrationInviteConcurrencyTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_only_one_concurrent_claim_creates_a_user_and_a_token(): void
+    public function test_only_one_concurrent_claim_creates_a_user_without_a_token(): void
     {
         if (! function_exists('pcntl_fork')) {
             $this->markTestSkipped('pcntl is required for the concurrency check');
@@ -70,7 +70,7 @@ class RegistrationInviteConcurrencyTest extends TestCase
         try {
             $this->assertSame([0, 2], $exitCodes);
             $this->assertDatabaseCount('users', 1);
-            $this->assertDatabaseCount('personal_access_tokens', 1);
+            $this->assertDatabaseCount('personal_access_tokens', 0);
             $user = User::firstOrFail();
             $this->assertDatabaseHas('registration_invites', [
                 'id' => $invite->id,

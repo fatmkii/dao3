@@ -8,6 +8,7 @@ interface AndroidAuthBootstrap {
     binggan: string
     accessToken: string
     pendingStorageNamespaces?: string[]
+    passwordChangeSupported?: boolean
     recordingSupported?: boolean
     themeName?: string
 }
@@ -26,16 +27,45 @@ export function isAndroidApp(): boolean {
     return detectAndroidApp()
 }
 
+export function supportsPasswordChange() {
+    return androidAuth?.passwordChangeSupported === true
+}
+
+export async function changeAndroidPassword(old: string | null, password: string) {
+    const bridge = await waitForAndroidBridge()
+    if (!bridge || !supportsPasswordChange()) throw new Error()
+    const id = String(Date.now())
+    return new Promise<void>((resolve, reject) => {
+        function finish(ok: boolean) {
+            clearTimeout(timer)
+            bridge?.removeEventListener?.('message', receive)
+            if (ok) resolve()
+            else reject(new Error())
+        }
+        function receive(event: MessageEvent) {
+            const result = JSON.parse(event.data)
+            if (result.type === 'passwordResult' && result.id === id) finish(result.ok)
+        }
+        const timer = setTimeout(() => finish(false), 30000)
+        bridge.addEventListener?.('message', receive)
+        bridge.postMessage(JSON.stringify({ type: 'changePassword', payload: { id, old: old ?? '', password } }))
+    })
+}
+
 export function supportsRecordings(): boolean {
     return androidAuth?.recordingSupported === true
 }
 
 export function getAccessToken(): string | null {
-    return androidAuth?.accessToken ?? localStorage.getItem('Token')
+    return androidAuth?.accessToken ?? null
+}
+
+export function androidNamespace() {
+    return androidAuth?.storageNamespace ?? null
 }
 
 export function getBinggan(): string | null {
-    return androidAuth?.binggan ?? localStorage.getItem('Binggan')
+    return androidAuth?.binggan ?? null
 }
 
 export function updateAndroidAccessToken(accessToken: string) {

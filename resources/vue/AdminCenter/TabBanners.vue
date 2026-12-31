@@ -73,7 +73,7 @@ onMounted(() => {
 
 //管理的板块options
 const adminForumsOptions = computed<{ value: number, label: string, forumId: number }[]>(() => {
-    if (userStore.binggan === null || userStore.userData.binggan.admin_forums === undefined) {
+    if (!userStore.userLoginStatus || userStore.userData.binggan.admin_forums === undefined) {
         return []
     }
     return forumsStore.forumsData.reduce((accumulator, currentItem) => {
@@ -122,7 +122,6 @@ setBannersOnSuccess(() => {
 })
 function setBannersHandle() {
     const params: setBannersParams = {
-        binggan: userStore.binggan!,
         forum_id: forumIdSelected.value,
         banners: bannersArray.value
     }

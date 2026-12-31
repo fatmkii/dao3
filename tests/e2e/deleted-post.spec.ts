@@ -1,13 +1,13 @@
+import { mockSession } from './fixtures/session';
 import { expect, test } from '@playwright/test';
 
 for (const viewer of ['管理员', '发帖者']) {
     test(`管理员删除帖只在${viewer}展开时挂载正文`, async ({ page }) => {
         const errors: string[] = [];
         page.on('pageerror', error => errors.push(error.message));
-        await page.addInitScript(() => {
-            localStorage.setItem('Binggan', 'deleted_post_test');
-            localStorage.setItem('Token', 'test-token');
-            localStorage.setItem('userMyEmoji:deleted_post_test', JSON.stringify({ version: null, emojis: [] }));
+        await mockSession(page);
+    await page.addInitScript(() => {
+            localStorage.setItem('sessionEmoji:fixture', JSON.stringify({ version: null, emojis: [] }));
         });
         await page.route('**/api/user/show', route => route.fulfill({ json: {
             code: 200, message: 'success', data: {

@@ -38,6 +38,8 @@ class MobileSessionService
     {
         [$sessionId, $secret] = $this->parseRefreshToken($refreshToken);
         $result = DB::transaction(function () use ($sessionId, $secret) {
+            $owner = MobileSession::whereKey($sessionId)->value('user_id');
+            $user = User::lockForUpdate()->find($owner);
             $session = MobileSession::query()->lockForUpdate()->find($sessionId);
             if (! $session || $session->revoked_at) {
                 return null;
@@ -50,7 +52,7 @@ class MobileSessionService
             }
 
             $now = CarbonImmutable::now();
-            if ($session->idle_expires_at->lte($now)) {
+            if (! $user?->loginAllowed() || $session->idle_expires_at->lte($now)) {
                 $this->revoke($session);
 
                 return null;
@@ -64,7 +66,7 @@ class MobileSessionService
             ])->save();
             $session->accessTokens()->delete();
 
-            return $this->sessionPayload($session, $newSecret);
+            return $this->sessionPayload($session->setRelation('user', $user), $newSecret);
         });
 
         if (! $result) {
@@ -78,8 +80,10 @@ class MobileSessionService
     {
         [$sessionId, $secret] = $this->parseRefreshToken($refreshToken);
         DB::transaction(function () use ($sessionId, $secret) {
+            $owner = MobileSession::whereKey($sessionId)->value('user_id');
+            $user = User::lockForUpdate()->find($owner);
             $session = MobileSession::query()->lockForUpdate()->find($sessionId);
-            if (! $session || $session->revoked_at) {
+            if (! $user || ! $session || $session->revoked_at) {
                 return;
             }
 
@@ -89,9 +93,18 @@ class MobileSessionService
         });
     }
 
-    public function revokeAllForUser(User $user): void
+    public function revokeAllForUser(User $user, string $reason = 'ban', ?int $operatorId = null): void
     {
-        $this->revokeForUserExcept($user, null);
+        $audit = ['user_id' => $user->id, 'operator_id' => $operatorId ?? auth()->id(), 'reason' => $reason];
+        DB::transaction(function () use ($user, $audit) {
+            $locked = User::lockForUpdate()->findOrFail($user->id);
+            $locked->increment('web_session_version');
+            $user->web_session_version = $locked->web_session_version;
+            $user->syncOriginalAttribute('web_session_version');
+            $this->revokeForUserExcept($user, null);
+            $user->tokens()->whereIn('client_type', ['web', 'android'])->delete();
+            DB::afterCommit(fn () => \Illuminate\Support\Facades\Log::info('Account sessions revoked', $audit));
+        });
     }
 
     public function revokeForUserExcept(User $user, ?string $retainedSessionId): void
@@ -104,6 +117,19 @@ class MobileSessionService
                 ->get()
                 ->each(fn (MobileSession $session) => $this->revoke($session));
         });
+    }
+
+    public function replacement(MobileSession $previous): array
+    {
+        $session = $previous->replicate(['revoked_at', 'refresh_token_hash']);
+        $secret = $this->newRefreshSecret();
+        $session->forceFill([
+            'refresh_token_hash' => hash('sha256', $secret),
+            'last_used_at' => now(),
+            'idle_expires_at' => now()->addDays(self::IDLE_DAYS),
+        ])->save();
+
+        return $this->sessionPayload($session, $secret);
     }
 
     private function sessionPayload(MobileSession $session, string $refreshSecret): array

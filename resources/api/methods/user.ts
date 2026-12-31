@@ -3,6 +3,7 @@ import { commonAlova } from '@/api/index';
 
 //获取用户数据
 interface userData {
+    own_binggan?: string,
     binggan: {
         admin?: number | null,
         admin_forums?: number[],
@@ -25,27 +26,17 @@ interface userData {
     emoji_excluded: number[]
 }
 type userDataResponse = Omit<userData, 'my_emoji'>
-const userDataGetter = (binggan: string) => commonAlova.Post<userDataResponse>(
+const userDataGetter = (initialize: boolean) => commonAlova.Post<userDataResponse>(
     '/api/user/show',
     {
-        binggan: binggan,
+        initialize,
     },
     {
         //第三个参数是config
         name: 'userDataGetter',
         meta: { androidAuthRetry: true },
         params: {},
-        // localCache: null,
-        localCache: { mode: 'placeholder', expire: 60 * 60 * 1000 },
-        hitSource: [/^user(?!DataGetter).*$/, 'newPostPoster', 'pingbiciAddPoster',
-            'pingbiciSetPoster', 'myEmojisAddPoster', 'myEmojisSetPoster',
-            'bankDepositPoster', 'bankWithdrawPoster', 'newCustomBingganPoster',
-            'battleCreatePoster', 'battleChanllengerRollPoster',
-            'hongbaoPostCreatePoster', 'hongbaoPostStorePoster', 'hongbaoStorePoster',
-            'newLoudspeakerPoster',
-            'deletePostDeleter', 'recoverPostPutter',
-            'newThreadPoster', 'threadChangeColorPoster', 'delayThreadDeleter',
-        ]
+        localCache: null,
     }
 )
 
@@ -65,8 +56,8 @@ const myEmojiDataGetter = () => commonAlova.Get<myEmojiData>(
 
 //用户注册
 interface userRegisterData {
+    manual_login?: boolean,
     binggan: string,
-    token: string,
 }
 const userRegisterPoster = (registerKey: string) => commonAlova.Post<userRegisterData>(
     'api/user/register',
@@ -90,7 +81,6 @@ const inviteRedeemPoster = (inviteCode: string) => commonAlova.Post<userRegister
 
 //打赏用户功能
 interface userRewardParams {
-    binggan: string,
     post_floor_message: string,
     forum_id: number,
     thread_id: number,
@@ -118,7 +108,6 @@ const userRewardPoster = (params: userRewardParams) => {
 
 //输入验证码解除灌水锁定
 interface waterUnlockParams {
-    binggan: string,
     captcha_key: string,
     captcha_code: string,
     type: string,
@@ -143,7 +132,6 @@ const waterUnlockPoster = (params: waterUnlockParams) => {
 
 //设定自定义表情包
 interface myEmojisSetParams {
-    binggan: string,
     my_emoji: string[],
     emoji_excluded: number[],
 }
@@ -167,7 +155,6 @@ const myEmojisSetPoster = (params: myEmojisSetParams) => {
 
 //追加自定义表情包
 interface myEmojisAddParams {
-    binggan: string,
     my_emoji: string,
 }
 const myEmojisAddPoster = (params: myEmojisAddParams) => {
@@ -261,7 +248,6 @@ const incomeSumDataGetter = (params: incomeParams) => {
 
 // 设定屏蔽词
 interface pingbiciSetParams {
-    binggan: string,
     use_pingbici: boolean,
     content_pingbici: string[],
     title_pingbici: string[],
@@ -288,7 +274,6 @@ const pingbiciSetPoster = (params: pingbiciSetParams) => {
 
 // 追加屏蔽词
 interface pingbiciAddParams {
-    binggan: string,
     content_pingbici: string,
 }
 const pingbiciAddPoster = (params: pingbiciAddParams) => {
@@ -311,7 +296,6 @@ const pingbiciAddPoster = (params: pingbiciAddParams) => {
 
 //获取已经获得的成就
 interface getMedalsDataParams {
-    binggan: string,
 }
 const getMedalsDataPoster = (params: getMedalsDataParams) => {
     const methodInstance = commonAlova.Post<number[]>(
@@ -333,7 +317,6 @@ const getMedalsDataPoster = (params: getMedalsDataParams) => {
 
 //获得某个成就的进度
 interface getMedalProgressParams {
-    binggan: string,
     medal_id: number
 }
 interface medalProgressData {
@@ -363,7 +346,6 @@ const getMedalProgressPoster = (params: getMedalProgressParams) => {
 
 //查询银行存款
 interface getBankDataParams {
-    binggan: string,
 }
 interface bankData {
     id: number,
@@ -392,7 +374,6 @@ const getBankDataPoster = (params: getBankDataParams) => {
 
 // 存入银行
 interface bankDepositParams {
-    binggan: string,
     olo: number,
     description?: string,
     expire_date: string,
@@ -417,7 +398,6 @@ const bankDepositPoster = (params: bankDepositParams) => {
 
 // 从银行取款
 interface bankWithdrawParams {
-    binggan: string,
     deposit_id: number,
     confirm_penalty: boolean,
 }
@@ -441,7 +421,6 @@ const bankWithdrawPoster = (params: bankWithdrawParams) => {
 
 //查询饼干等级信息
 interface getUserLevelParams {
-    binggan: string,
 }
 interface userLevelData {
     title_pingbici: number,
@@ -469,7 +448,6 @@ const getUserLevelGetter = (params: getUserLevelParams) => {
 // 饼干升级
 type userLevelUpMode = 'title_pingbici' | 'content_pingbici' | 'fjf_pingbici' | 'my_emoji' | 'my_battle_chara'
 interface userLevelUpParams {
-    binggan: string,
     mode: userLevelUpMode,
 }
 const userLevelUpPoster = (params: userLevelUpParams) => {
@@ -492,7 +470,6 @@ const userLevelUpPoster = (params: userLevelUpParams) => {
 
 // 新建自定义饼干
 interface newCustomBingganParams {
-    binggan: string,
     binggan_apply: string,
     password: string,
     transfer_binggan: boolean,
@@ -517,7 +494,6 @@ const newCustomBingganPoster = (params: newCustomBingganParams) => {
 
 //查询自定义大乱斗角色
 interface getUserCharaParams {
-    binggan: string,
 }
 interface userCharaData {
     name: string,
@@ -552,7 +528,6 @@ const getUserCharaGetter = (params: getUserCharaParams) => {
 
 // 设定自定义大乱斗角色
 interface setUserCharaParams extends userCharaData {
-    binggan: string,
     chara_id: number,
 }
 const setUserCharaPoster = (params: setUserCharaParams) => {

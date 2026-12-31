@@ -1,3 +1,4 @@
+import { mockSession } from './fixtures/session';
 import { expect, test, type Page } from '@playwright/test';
 import { mockPage, context } from './fixtures/thread';
 
@@ -155,6 +156,7 @@ test('ImgBB uses the current editor format across cached thread and legacy edit 
     const upload = page.getByRole('button', { name: '上传图片' });
     const input = page.getByPlaceholder('正文内容');
     await page.getByRole('link', { name: '修改', exact: true }).click();
+    await expect(input).toHaveValue('原始正文');
     await input.fill('');
     await upload.click();
     await expect(input).toHaveValue("<img src='https://i.ibb.co/a.png' />");
@@ -224,7 +226,7 @@ test('hongbao results render BBCode and respect image and emoji preferences', as
 });
 
 test('battle messages render literal custom text and keep amount highlighting', async ({ page }) => {
-    await page.route('**/api/battles/42?**', route => route.fulfill({ json: { code: 200, data: {
+    await page.route('**/api/battles/42', route => route.fulfill({ json: { code: 200, data: {
         battle: { id: 42, chara_group: 0, progress: 2 },
         battle_messages: [
             { message_type: 1, message: '<b>玩家</b> 10,000', chara_url: '/favicon.ico' },
@@ -306,12 +308,12 @@ test('BBCode saves only confirmed custom colors and keeps the last four across a
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bbcode_recent_colors')!));
     expect(saved).toHaveLength(4);
     await page.evaluate(colors => localStorage.setItem('bbcode_recent_colors', JSON.stringify(['#112233', ...colors])), saved);
-    await page.addInitScript(() => localStorage.setItem('Binggan', 'another_binggan'));
+    await mockSession(page, () => 'another');
     await page.reload({ waitUntil: 'domcontentloaded' });
     await open.click();
     await expect(swatches).toHaveCount(8);
     expect(await swatches.evaluateAll(items => new Set(items.map(item => item.getBoundingClientRect().top)).size)).toBe(1);
-    expect(await page.evaluate(() => localStorage.getItem('Binggan'))).toBe('another_binggan');
+    expect(await page.evaluate(() => localStorage.getItem('Binggan'))).toBeNull();
     const expected = ['#4B9E5F', '#BF3F53', '#E4A341', '#5896F5', '#334455', '#445566', '#AABBCC', '#556677'];
     for (const [index, value] of expected.entries()) {
         await swatches.nth(index).click();

@@ -56,7 +56,7 @@ class MobileSessionTest extends TestCase
 
     public function test_login_preserves_admin_abilities(): void
     {
-        $this->user->forceFill(['admin' => 99])->save();
+        $this->user->forceFill(['password' => hash('sha256', 'secret'.config('app.password_salt')), 'admin' => 99])->save();
         $this->login();
 
         $this->assertSame(
@@ -80,19 +80,17 @@ class MobileSessionTest extends TestCase
         $this->assertDatabaseCount('mobile_sessions', 0);
     }
 
-    public function test_existing_web_login_remains_a_web_token_with_admin_abilities(): void
+    public function test_web_login_establishes_session_without_pat(): void
     {
         Bus::fake([ProcessUserActive::class]);
-        $this->user->forceFill(['admin' => 20])->save();
+        $this->user->forceFill(['password' => hash('sha256', 'secret'.config('app.password_salt')), 'admin' => 20])->save();
 
-        $this->postJson('/api/login', ['binggan' => $this->user->binggan])
+        $this->browser()->postJson('/api/login', ['binggan' => $this->user->binggan, 'password' => 'secret'])
             ->assertOk()
             ->assertJson(['code' => ResponseCode::SUCCESS]);
 
-        $token = PersonalAccessToken::firstOrFail();
-        $this->assertSame('web', $token->client_type);
-        $this->assertNull($token->mobile_session_id);
-        $this->assertSame(['forum_admin', 'admin', 'senior_admin'], $token->abilities);
+        $this->assertAuthenticatedAs($this->user, 'web');
+        $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 
     public function test_refresh_rotates_both_tokens_and_deletes_only_session_access_tokens(): void
@@ -247,7 +245,7 @@ class MobileSessionTest extends TestCase
         $this->user->forceFill(['coin' => 200000])->save();
         $webToken = $this->user->createToken('web')->plainTextToken;
 
-        $this->withToken($webToken)
+        $this->browser($this->user)
             ->postJson('/api/user/create_custom', [
                 'binggan' => $this->user->binggan,
                 'binggan_apply' => 'CustomCookie',
@@ -266,52 +264,44 @@ class MobileSessionTest extends TestCase
         $this->postJson('/api/mobile/custom-account')->assertStatus(405);
     }
 
-    public function test_android_password_change_keeps_current_session_and_revokes_others(): void
+    public function test_android_password_change_revokes_every_login(): void
     {
-        Bus::fake();
         $current = $this->login();
-        $other = $this->login(['installation_id' => 'other-install']);
-        $webTokenId = $this->user->createToken('web')->accessToken->id;
-
-        $this->withToken($current['access_token'])
-            ->postJson('/api/set_password', [
-                'binggan' => $this->user->binggan,
-                'old_password' => null,
-                'new_password' => 'new_password',
-            ])
-            ->assertOk()
-            ->assertJson(['code' => ResponseCode::SUCCESS]);
-
-        $currentSessionId = explode('.', $current['refresh_token'], 2)[0];
-        $otherSessionId = explode('.', $other['refresh_token'], 2)[0];
-        $this->assertDatabaseHas('mobile_sessions', ['id' => $currentSessionId, 'revoked_at' => null]);
-        $this->assertDatabaseMissing('personal_access_tokens', ['mobile_session_id' => $otherSessionId]);
-        $this->assertNotNull(MobileSession::findOrFail($otherSessionId)->revoked_at);
-        $this->assertDatabaseHas('personal_access_tokens', ['id' => $webTokenId, 'client_type' => 'web']);
+        $other = $this->login();
+        $this->user->createToken('web');
+        $this->withToken($current['access_token'])->postJson('/api/set_password', ['new_password' => 'new_password'])
+            ->assertJsonPath('code', 200)->assertJsonMissingPath('data.refresh_token');
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+        foreach ([$current, $other] as $old) {
+            $this->app['auth']->forgetGuards();
+            $this->withToken($old['access_token'])->postJson('/api/user/show')->assertUnauthorized();
+            $this->postJson('/api/mobile/token/refresh', ['refresh_token' => $old['refresh_token']])->assertUnauthorized();
+        }
     }
 
-    public function test_web_password_change_revokes_all_mobile_sessions_only(): void
+    public function test_native_password_change_rotates_both_credentials(): void
     {
-        Bus::fake();
+        $old = $this->login();
+        $new = $this->withToken($old['access_token'])->postJson('/api/mobile/password', ['refresh_token' => $old['refresh_token'], 'new_password' => 'new_password'])
+            ->assertOk()->assertJsonPath('code', 200)->json('data');
+        $this->assertNotSame($old['access_token'], $new['access_token']);
+        $this->postJson('/api/mobile/token/refresh', ['refresh_token' => $old['refresh_token']])->assertUnauthorized();
+        $this->postJson('/api/mobile/token/refresh', ['refresh_token' => $new['refresh_token']])->assertOk();
+    }
+
+    public function test_web_password_change_revokes_every_old_login(): void
+    {
         $this->login();
-        $this->login(['installation_id' => 'other-install']);
-        $webToken = $this->user->createToken('web');
-
-        $this->withToken($webToken->plainTextToken)
-            ->postJson('/api/set_password', [
-                'binggan' => $this->user->binggan,
-                'old_password' => null,
-                'new_password' => 'new_password',
-            ])
-            ->assertOk()
-            ->assertJson(['code' => ResponseCode::SUCCESS]);
-
+        $this->login();
+        $this->user->forceFill(['locked_until' => now()->addDay()])->save();
+        $old = $this->user->createToken('web');
+        $other = $this->user->createToken('web');
+        $this->browser($this->user)->postJson('/api/set_password', ['new_password' => 'new_password'])
+            ->assertJsonPath('code', 200)->assertJsonMissingPath('data.token');
         $this->assertSame(2, MobileSession::whereNotNull('revoked_at')->count());
-        $this->assertDatabaseMissing('personal_access_tokens', ['client_type' => 'android']);
-        $this->assertDatabaseHas('personal_access_tokens', [
-            'id' => $webToken->accessToken->id,
-            'client_type' => 'web',
-        ]);
+        foreach ([$old, $other] as $token) {
+            $this->assertDatabaseMissing('personal_access_tokens', ['id' => $token->accessToken->id]);
+        }
     }
 
     public function test_web_custom_account_transfer_revokes_mobile_sessions(): void
@@ -321,7 +311,7 @@ class MobileSessionTest extends TestCase
         $this->login();
         $webToken = $this->user->createToken('web')->plainTextToken;
 
-        $this->withToken($webToken)
+        $this->browser($this->user)
             ->postJson('/api/user/create_custom', [
                 'binggan' => $this->user->binggan,
                 'binggan_apply' => 'CustomCookie',
@@ -336,6 +326,29 @@ class MobileSessionTest extends TestCase
         $this->assertDatabaseMissing('personal_access_tokens', ['client_type' => 'android']);
     }
 
+    public function test_logout_all_is_account_scoped(): void
+    {
+        $mobile = $this->login();
+        $other = User::factory()->create()->createToken('web');
+        $this->user->createToken('web');
+        $this->withToken($mobile['access_token'])->postJson('/api/logout-all')->assertJsonPath('code', 200);
+        $this->assertSame(0, $this->user->tokens()->count());
+        $this->assertDatabaseHas('personal_access_tokens', ['id' => $other->accessToken->id]);
+        $this->postJson('/api/mobile/token/refresh', ['refresh_token' => $mobile['refresh_token']])->assertUnauthorized();
+    }
+
+    public function test_prune_grace_period_does_not_affect_active_mobile_session(): void
+    {
+        $this->login();
+        $recent = $this->user->createToken('web', ['normal'], now()->subHour());
+        $old = $this->user->createToken('web', ['normal'], now()->subHours(25));
+        $this->withToken($recent->plainTextToken)->postJson('/api/user/show')->assertUnauthorized();
+        $this->artisan('sanctum:prune-expired --hours=24')->assertSuccessful();
+        $this->assertNull($old->accessToken->fresh());
+        $this->assertNotNull($recent->accessToken->fresh());
+        $this->assertDatabaseHas('mobile_sessions', ['user_id' => $this->user->id, 'revoked_at' => null]);
+    }
+
     private function login(array $overrides = []): array
     {
         return $this->postJson('/api/mobile/login', $this->loginPayload($overrides))
@@ -348,7 +361,7 @@ class MobileSessionTest extends TestCase
     {
         return array_merge([
             'binggan' => $this->user->binggan,
-            'installation_id' => 'install-123',
+            'installation_id' => 'install-123', 'password' => 'secret',
             'device_name' => 'Pixel Test',
             'app_version' => '0.1.0',
         ], $overrides);

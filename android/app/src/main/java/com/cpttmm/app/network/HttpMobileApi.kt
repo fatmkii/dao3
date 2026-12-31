@@ -61,6 +61,11 @@ class HttpMobileApi : MobileApi {
         return session(post(domain, "token/refresh", JSONObject().put("refresh_token", refreshToken)))
     }
 
+    override suspend fun changePassword(domain: AppDomain, access: String, refresh: String, old: String, password: String): MobileSessionData {
+        val body = JSONObject().put("refresh_token", refresh).put("old_password", old).put("new_password", password)
+        return session(post(domain, "password", body, access))
+    }
+
     override suspend fun logout(domain: AppDomain, refreshToken: String) {
         post(domain, "logout", JSONObject().put("refresh_token", refreshToken))
     }

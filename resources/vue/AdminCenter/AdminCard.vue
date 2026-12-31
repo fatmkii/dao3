@@ -31,7 +31,7 @@ const forumsStore = useForumsStore()
 
 //管理的板块options
 const adminForumsOptions = computed(() => {
-    if (userStore.binggan === null || userStore.userData.binggan.admin_forums === undefined) {
+    if (!userStore.userLoginStatus || userStore.userData.binggan.admin_forums === undefined) {
         return []
     }
     return forumsStore.forumsData.reduce((accumulator, currentItem) => {

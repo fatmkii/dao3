@@ -1,14 +1,13 @@
+import { mockSession } from './fixtures/session';
 import { expect, test, type Page } from '@playwright/test';
 
 async function openList(page: Page) {
     const requests: URL[] = [];
     const forum = { id: 1, sub_id: 0, name: '预约测试岛', description: '', status: 1, is_anonymous: 0,
         accessible_coin: 0, is_nissin: 2, banners: [], default_heads: 1, deleted_at: null };
-    await page.addInitScript(() => {
-        localStorage.setItem('Binggan', 'schedule_owner');
-        localStorage.setItem('Token', 'test-token');
-    });
+    await mockSession(page);
     await page.route('**://*/api/**', async route => {
+        if (new URL(route.request().url()).pathname === '/api/session') return route.fallback();
         const url = new URL(route.request().url());
         let data: unknown = [];
         if (url.pathname === '/api/user/show') data = {

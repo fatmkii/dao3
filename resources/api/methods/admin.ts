@@ -1,10 +1,7 @@
 import { commonAlova } from '@/api/index';
-import { useUserStore } from '@/stores/user';
-const userStore = useUserStore()
 
 //管理员删除主题
 interface deleteThreadParams {
-    binggan: string,
     thread_id: number
     content: string
 }
@@ -29,7 +26,6 @@ const deleteThreadPoster = (params: deleteThreadParams) => {
 
 //管理员删除单个回复
 interface deletePostParams {
-    binggan: string,
     thread_id: number
     post_id: number,
     content: string,
@@ -55,7 +51,6 @@ const deletePostPoster = (params: deletePostParams) => {
 
 //管理员恢复已删除的单个回复
 interface recoveryPostParams {
-    binggan: string,
     thread_id: number
     post_id: number,
     content: string,
@@ -81,7 +76,6 @@ const recoveryPostPoster = (params: recoveryPostParams) => {
 
 //管理员删除某用户的全部回复
 interface deleteAllPostParams {
-    binggan: string,
     thread_id: number
     post_id: number,
     content: string,
@@ -107,7 +101,6 @@ const deleteAllPostPoster = (params: deleteAllPostParams) => {
 
 //管理员碎某用户的饼干
 interface userBanParams {
-    binggan: string,
     thread_id: number
     post_id: number,
     content: string,
@@ -132,7 +125,6 @@ const userBanPoster = (params: userBanParams) => {
 
 //管理员临时封禁用户的饼干
 interface userLockParams {
-    binggan: string,
     thread_id: number
     post_id: number,
     content: string,
@@ -158,7 +150,6 @@ const userLockPoster = (params: userLockParams) => {
 
 //管理员查询某用户的状态
 interface userCheckParams {
-    binggan: string,
     thread_id: number
     post_id: number,
 }
@@ -182,7 +173,6 @@ const userCheckPoster = (params: userCheckParams) => {
 
 //管理员置顶一个主题
 interface threadSetTopParams {
-    binggan: string,
     thread_id: number
 }
 const threadSetTopPoster = (params: threadSetTopParams) => {
@@ -205,7 +195,6 @@ const threadSetTopPoster = (params: threadSetTopParams) => {
 
 //管理员取消置顶一个主题
 interface threadCancelTopParams {
-    binggan: string,
     thread_id: number
 }
 const threadCancelTopPoster = (params: threadCancelTopParams) => {
@@ -228,7 +217,6 @@ const threadCancelTopPoster = (params: threadCancelTopParams) => {
 
 //管理员删除大喇叭
 interface deleteLoudspeakerParams {
-    binggan: string,
     loudspeaker_id: number,
     content: string,
 }
@@ -252,7 +240,6 @@ const deleteLoudspeakerPoster = (params: deleteLoudspeakerParams) => {
 
 //管理员设置版头
 interface setBannersParams {
-    binggan: string,
     forum_id: number,
     banners: string[]
 }
@@ -276,7 +263,6 @@ const setBannersPoster = (params: setBannersParams) => {
 
 //管理员发放成就徽章
 interface createMedalParams {
-    binggan: string,
     binggan_target: string,
     medal_id: number,
 }
@@ -300,7 +286,6 @@ const createMedalPoster = (params: createMedalParams) => {
 
 //管理员奖罚olo
 interface setUserOloParams {
-    binggan: string,
     binggan_target: string,
     olo_num: number,
     olo_message: string,
@@ -335,9 +320,7 @@ const globalSettingDataGetter = (key: string = '') => {
         'api/admin/global_setting/' + key,
         {
             name: 'globalSettingDataGetter',
-            params: {
-                binggan: userStore.binggan
-            },
+
             localCache: null,
             hitSource: [],
         }
@@ -350,7 +333,6 @@ const globalSettingDataGetter = (key: string = '') => {
 
 //管理员设定全局变量
 interface setGlobalSettingParams {
-    binggan: string,
     key: string,
     value: any
 }
@@ -395,7 +377,6 @@ interface adminActivesListData {
     last_page: number,
 }
 interface adminActivesGetterParams {
-    binggan: string,
     page: number | null,
     date: string | null,
     show_super?: boolean,//好像get
@@ -421,7 +402,6 @@ const adminActivesGetter = (params: adminActivesGetterParams) => {
 
 //超级管理员解锁uuid
 interface unlockUuidParams {
-    binggan: string,
     uuid: string,
 }
 const unlockUuidPoster = (params: unlockUuidParams) => {
@@ -444,7 +424,6 @@ const unlockUuidPoster = (params: unlockUuidParams) => {
 
 //超级管理员将主题转区
 interface transferThreadParams {
-    binggan: string,
     thread_id: number,
     forum_id: number,
     nissin_clear: boolean,
@@ -505,7 +484,6 @@ interface dailyDataListData {
     last_page: number,
 }
 interface dailyDataGetterParams {
-    binggan: string,
     page: number | null,
     date_start: string,
     date_end: string,

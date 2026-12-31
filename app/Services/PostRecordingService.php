@@ -26,12 +26,12 @@ class PostRecordingService
         $thread = Thread::find($request->thread_id);
         $user = $request->user();
         $forum = $thread?->forum;
-        $admin = in_array($user->admin, [99, 20, 10]);
+        $admin = $user->allowsAdmin('admin');
         if (! $thread || ! $forum || $thread->is_delay || $thread->is_deleted
-            || ($thread->is_private && $thread->created_binggan !== $user->binggan && $user->admin != 99)
+            || ($thread->is_private && $thread->created_binggan !== $user->binggan && ! $user->allowsAdmin('super_admin'))
             || (! $admin && $user->getCoin() < max($forum->accessible_coin, $thread->locked_by_coin))
-            || ($forum->is_nissin == 1 && $thread->has_nissined && $user->admin != 99)
-            || ($forum->is_nissin == 2 && $thread->sub_id == 0 && $thread->nissin_date < now() && $user->admin != 99)) {
+            || ($forum->is_nissin == 1 && $thread->has_nissined && ! $user->allowsAdmin('super_admin'))
+            || ($forum->is_nissin == 2 && $thread->sub_id == 0 && $thread->nissin_date < now() && ! $user->allowsAdmin('super_admin'))) {
             throw ValidationException::withMessages(['thread_id' => '主题不存在或没有回帖权限']);
         }
 

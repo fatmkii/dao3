@@ -57,7 +57,6 @@ if (userStore.admin.isSuperAdmin === true) {
 //提交全局变量
 function setGlobalSettingHandle(key: string, value: any) {
     const params: setGlobalSettingParams = {
-        binggan: userStore.binggan!,
         key: key,
         value: JSON.stringify(value), //后端做了json_decode
     }

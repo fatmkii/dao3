@@ -1,6 +1,4 @@
 import { commonAlova } from '@/api/index';
-import { useUserStore } from '@/stores/user';
-const userStore = useUserStore()
 
 export interface moeRankingData {
     emoji_group_id: number,
@@ -23,9 +21,7 @@ const moeDataGetter = (emoji_group_id: number) => {
         'api/emoji_contest/' + emoji_group_id,
         {
             name: 'moeDataGetter-' + emoji_group_id,
-            params: {
-                binggan: userStore.binggan
-            },
+
             localCache: null,
             hitSource: [],
         }
@@ -46,9 +42,7 @@ const moeUserVoteDataGetter = () => {
         'api/emoji_contest/show_user_votes',
         {
             name: 'moeUserVoteDataGetter',
-            params: {
-                binggan: userStore.binggan
-            },
+
             localCache: null,
             hitSource: [],
         }
@@ -61,7 +55,6 @@ const moeUserVoteDataGetter = () => {
 
 //用户进行表情包萌活动投票
 interface moeUserVoteParams {
-    binggan: string,
     emoji_id: number,
     emoji_group_id: number,
     olo: number,

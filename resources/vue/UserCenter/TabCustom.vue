@@ -64,7 +64,6 @@ import { FButton, FInput } from '@custom'
 import { useRequest } from 'alova'
 import { NCard, NFlex, NForm, NFormItem, NSwitch, NText, type FormInst, type FormItemRule, type FormRules } from 'naive-ui'
 import { ref } from 'vue'
-import { userLogoutPoster } from '@/api/methods/auth';
 import { userLogout } from '@/js/func/logout';
 import { useAndroidAppBridge } from '@/composables/useAndroidAppBridge'
 
@@ -147,10 +146,7 @@ newCustomBingganOnSuccess(() => {
             positiveText: '确定',
             // negativeText: '取消',
             onPositiveClick: () => {
-                userLogoutPoster(userStore.binggan!).then(() => {
-                    userLogout()
-                    window.location.href = "/"; //因为希望重头刷新整个程序状态，所以用js原生的重定向，而不是Vuerouter的push
-                })
+                userLogout()
             },
         }
         window.$dialog.warning(dialogArgs)
@@ -173,7 +169,6 @@ function newCustomBingganHandle() {
                 negativeText: '取消',
                 onPositiveClick: () => {
                     const params: newCustomBingganParams = {
-                        binggan: userStore.binggan!,
                         binggan_apply: userInput.value.bingganApply!,
                         password: userInput.value.password!,
                         transfer_binggan: userInput.value.transferBinggan,

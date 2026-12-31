@@ -50,7 +50,6 @@ class HongbaoController extends Controller
     {
         $request->validate([
             //一般回复的验证
-            'binggan' => 'required|string',
             'forum_id' => 'required|integer',
             'thread_id' => 'required|integer',
             'content' => 'required|string|max:20000',
@@ -69,6 +68,9 @@ class HongbaoController extends Controller
         $message = ""; //红包回帖信息
 
         $thread = Thread::find($request->thread_id);
+        if ($thread && $request->post_with_admin && ($request->forum_id != $thread->forum_id || ! $user->managesForum($thread->forum_id))) {
+            return response()->json(['code' => ResponseCode::ADMIN_UNAUTHORIZED, 'message' => ResponseCode::$codeMap[ResponseCode::ADMIN_UNAUTHORIZED]]);
+        }
         if (!$thread || $thread->is_delay == 1 || $thread->is_deleted != 0) {
             return response()->json([
                 'code' => ResponseCode::THREAD_NOT_FOUND,

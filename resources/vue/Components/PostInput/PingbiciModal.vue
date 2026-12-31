@@ -48,7 +48,6 @@ function pingbiciAddHandle() {
         return
     }
     const params: pingbiciAddParams = {
-        binggan: userStore.binggan!,
         content_pingbici: pingbiciInput.value
     }
     pingbiciAddSend(params)

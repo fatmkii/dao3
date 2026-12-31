@@ -1,10 +1,7 @@
 import { commonAlova } from '@/api/index';
-import { useUserStore } from '@/stores/user';
-const userStore = useUserStore()
 
 //发送新红包（回复红包）
 interface hongbaoPostCreateParams {
-    binggan: string,
     forum_id: number,
     thread_id: number,
     hongbao_olo: number,
@@ -38,15 +35,12 @@ const hongbaoPostCreatePoster = (params: hongbaoPostCreateParams) => {
 
 //抢红包（回复红包）
 interface hongbaoPostStoreParams {
-    binggan: string,
     forum_id: number,
     thread_id: number,
     content: string,
     content_version: 2,
     nickname: string,
     post_with_admin: boolean,
-    new_post_key: string,
-    timestamp: number,
     hongbao_post_id: number,
     hongbao_key_word: string
 }
@@ -89,9 +83,7 @@ const hongbaoDataGetter = (hongbao_id: number) => {
         'api/hongbao/' + hongbao_id,
         {
             name: 'hongbaoDataGetter-' + hongbao_id,
-            params: {
-                binggan: userStore.binggan
-            },
+
             localCache: null,
             hitSource: [],
         }
@@ -103,15 +95,12 @@ const hongbaoDataGetter = (hongbao_id: number) => {
 }
 
 interface hongbaoStoreParams {
-    binggan: string,
     forum_id: number,
     thread_id: number,
     content: string,
     content_version: 2,
     nickname: string,
     post_with_admin: boolean,
-    new_post_key: string,
-    timestamp: number,
     hongbao_id: number,
     hongbao_key_word: string
 }

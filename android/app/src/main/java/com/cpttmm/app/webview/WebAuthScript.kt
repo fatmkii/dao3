@@ -13,6 +13,7 @@ object WebAuthScript {
         append(",\"binggan\":").append(javaScriptString(binggan))
         append(",\"accessToken\":").append(javaScriptString(accessToken))
         append(",\"recordingSupported\":true")
+        append(",\"passwordChangeSupported\":true")
         append(",\"themeName\":").append(javaScriptString(themeName))
         append(",\"pendingStorageNamespaces\":[")
         pendingStorageNamespaces.forEachIndexed { index, namespace ->

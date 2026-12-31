@@ -239,8 +239,8 @@ const { loading: userCharaDataLoading, data: userCharaData, send: getUserCharaDa
     (params: setUserCharaParams) => getUserCharaGetter(params),
     { immediate: false, initialData: [] }
 );
-if (userStore.binggan !== null) {
-    getUserCharaDataSend({ binggan: userStore.binggan })
+if (userStore.userLoginStatus) {
+    getUserCharaDataSend({})
 }
 
 //提交自定义大乱斗角色
@@ -254,7 +254,6 @@ function setUserCharaHandle() {
             window.$message.error('请确认信息填写完整')
         } else {
             const params: setUserCharaParams = {
-                binggan: userStore.binggan!,
                 chara_id: charaSelectedInput.value,
                 ...userCharaData.value[charaSelectedInput.value],
             }

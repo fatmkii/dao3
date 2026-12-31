@@ -15,6 +15,7 @@ export interface AndroidBridgeOptions {
     replyToBootstrap?: boolean;
     themeName?: string;
     recordingSupported?: boolean;
+    passwordChangeSupported?: boolean;
 }
 
 async function installBridge(
@@ -54,12 +55,16 @@ async function installBridge(
                             JSON.stringify(bootstrapOptions.pendingStorageNamespaces ?? []),
                         ),
                         themeName: bootstrapOptions.themeName ?? 'green',
+                        passwordChangeSupported: bootstrapOptions.passwordChangeSupported,
                         recordingSupported: bootstrapOptions.recordingSupported ?? false,
                     },
                 }));
                 const delay = Number(localStorage.getItem('__bootstrapDelayMs') ?? 0);
                 if (delay > 0) window.setTimeout(dispatchBootstrap, delay);
                 else queueMicrotask(dispatchBootstrap);
+            }
+            if (message.type === 'changePassword' && bootstrapOptions.passwordChangeSupported) {
+                dispatchToWeb(JSON.stringify({ type: 'passwordResult', id: message.payload?.id, ok: true }));
             }
             if (message.type === 'authExpired') {
                 if (localStorage.getItem('__androidRefreshFails') === 'true') {

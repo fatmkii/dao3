@@ -36,6 +36,7 @@ class User extends Authenticatable
      * @var array
      */
     protected $hidden = [
+        'web_session_version',
         'id',
         'binggan',
         'admin',
@@ -93,6 +94,49 @@ class User extends Authenticatable
         return self::where(DB::raw('BINARY `binggan`'), $binggan)->first();
     }
 
+    protected static function booted(): void
+    {
+        static::updating(function (self $user) {
+            if ($user->isDirty('admin') && $user->admin && ! $user->password) {
+                throw new \LogicException('管理员必须先设置密码');
+            }
+        });
+        static::updated(function (self $user) {
+            if ($user->wasChanged('admin')) {
+                app(\App\Services\MobileSessionService::class)->revokeAllForUser($user, 'role');
+            }
+        });
+    }
+
+    public function loginAllowed(): bool
+    {
+        return ! $this->is_banned && (! $this->admin || ! empty($this->password));
+    }
+
+    public function allowsAdmin(string $ability): bool
+    {
+        $token = $this->currentAccessToken();
+        return $this->loginAllowed() && $this->password && $ability !== 'normal'
+            && in_array($ability, $this->tokenAbilities(), true)
+            && ($token instanceof \Laravel\Sanctum\TransientToken
+                || ($token instanceof \Laravel\Sanctum\PersonalAccessToken && $token->can($ability)));
+    }
+
+    public function managedForumIds(): array
+    {
+        $forums = $this->AdminPermissions?->forums;
+        if (! is_array($forums)) {
+            return [];
+        }
+
+        return array_values(array_filter($forums, fn ($id) => is_int($id) || (is_string($id) && ctype_digit($id))));
+    }
+
+    public function managesForum(int $forumId, string $ability = 'forum_admin'): bool
+    {
+        return $this->allowsAdmin($ability) && in_array($forumId, $this->managedForumIds());
+    }
+
     public function passwordMatches(?string $password): bool
     {
         return $this->password === null
@@ -132,7 +176,7 @@ class User extends Authenticatable
 
     public function adminForums(): Attribute
     {
-        return Attribute::make(get: fn() => $this->AdminPermissions->forums);
+        return Attribute::make(get: fn () => $this->AdminPermissions?->forums ?? []);
     }
 
 

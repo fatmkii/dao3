@@ -54,14 +54,12 @@
 
 <script setup lang="ts">
 import { uploadImagePoster, type uploadImageParams } from '@/api/methods/common';
-import { useUserStore } from '@/stores/user';
 import { FButton } from '@custom';
 import { NCard, NColorPicker, NFlex, NGi, NGrid, NModal, NUpload, type UploadFileInfo } from 'naive-ui';
 import { computed, onMounted, ref } from 'vue';
 import { useCommonStore } from '@/stores/common';
 
 //基础数据
-const userStore = useUserStore()
 const commonStore = useCommonStore()
 
 //组件props
@@ -454,7 +452,6 @@ function uploadImageHandle() {
     // 第三步，把调用上传接口
     function uploadHandle(blob: Blob) {
         const params: uploadImageParams = {
-            binggan: userStore.binggan!,
             file: blob,
             mode: 'draw',
             thread_id: props.threadId,

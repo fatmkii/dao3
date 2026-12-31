@@ -1,6 +1,4 @@
 import { commonAlova } from '@/api/index';
-import { useUserStore } from '@/stores/user';
-const userStore = useUserStore()
 
 //获取投票数据
 interface voteData {
@@ -27,9 +25,7 @@ const voteDataGetter = (vote_id: number) => {
         'api/votes/' + vote_id,
         {
             name: 'voteDataGetter-' + vote_id,
-            params: {
-                binggan: userStore.binggan
-            },
+
             localCache: null,
             hitSource: [],
         }
@@ -42,7 +38,6 @@ const voteDataGetter = (vote_id: number) => {
 
 //用户进行投票
 interface userVoteParams {
-    binggan: string,
     vote_question_id: number,
     vote_options: number[],
 }

@@ -1,3 +1,4 @@
+import { mockSession } from './fixtures/session';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
 const threadId = 123;
@@ -134,17 +135,16 @@ async function mockBrowseLoggerApis(page: Page | BrowserContext, getLastPage = (
 }
 
 async function initializeStorage(page: Page, floor: number) {
+    await mockSession(page);
     await page.addInitScript(({ id, initialFloor }) => {
         if (sessionStorage.getItem('browseFixtureInitialized')) return;
         sessionStorage.setItem('browseFixtureInitialized', 'true');
-        localStorage.setItem('Binggan', 'test_binggan');
-        localStorage.setItem('Token', 'test-token');
-        localStorage.setItem('userMyEmoji:test_binggan', JSON.stringify({
+        localStorage.setItem('sessionEmoji:fixture', JSON.stringify({
             version: null,
             emojis: [],
         }));
-        if (!localStorage.getItem('browseLogger')) {
-            localStorage.setItem('browseLogger', JSON.stringify({
+        if (!localStorage.getItem('browseLogger:fixture')) {
+            localStorage.setItem('browseLogger:fixture', JSON.stringify({
                 [id]: { expireTime: Date.now() + 86_400_000, floor: initialFloor },
             }));
         }
@@ -162,7 +162,7 @@ test('continue reading uses the latest progress after a refresh', async ({ page 
     await expect(page.getByText('№210', { exact: true })).toBeInViewport();
 
     await page.evaluate(({ id }) => {
-        localStorage.setItem('browseLogger', JSON.stringify({
+        localStorage.setItem('browseLogger:fixture', JSON.stringify({
             [id]: { expireTime: Date.now() + 86_400_000, floor: 260 },
         }));
     }, { id: threadId });
@@ -261,10 +261,10 @@ test('history deduplicates visits, renews progress and hides expired entries', a
         const entry = (title: string, visitedAt: number) => ({
             floor: 0, expireTime: visitedAt + 86_400_000, visit: { title, lastPage: 1, visitedAt },
         });
-        const log = JSON.parse(localStorage.getItem('browseLogger')!);
+        const log = JSON.parse(localStorage.getItem('browseLogger:fixture')!);
         log[124] = entry(longTitle, now - 1000);
         log[125] = entry('已过期的主题', now - 86_400_000);
-        localStorage.setItem('browseLogger', JSON.stringify(log));
+        localStorage.setItem('browseLogger:fixture', JSON.stringify(log));
     }, { now, longTitle });
     await page.goto(`/thread/${threadId}/2`);
     await expect(page.getByText('№210', { exact: true })).toBeInViewport();
@@ -272,7 +272,7 @@ test('history deduplicates visits, renews progress and hides expired entries', a
     await page.locator('#f_250').evaluate(element => {
         window.scrollBy(0, element.getBoundingClientRect().top - 95);
     });
-    await expect.poll(() => page.evaluate(id => JSON.parse(localStorage.getItem('browseLogger')!)[id], threadId))
+    await expect.poll(() => page.evaluate(id => JSON.parse(localStorage.getItem('browseLogger:fixture')!)[id], threadId))
         .toMatchObject({ floor: 250, expireTime: now + 5000 + 86_400_000, visit: { visitedAt: now + 5000 } });
 
     await page.clock.setFixedTime(now + 10_000);
@@ -288,7 +288,7 @@ test('history deduplicates visits, renews progress and hides expired entries', a
     const longLink = dialog.getByRole('link', { name: longTitle });
     await expect(longLink).toBeVisible();
     expect(await longLink.locator('.n-ellipsis').evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
-    await expect.poll(() => page.evaluate(id => JSON.parse(localStorage.getItem('browseLogger')!)[id], threadId))
+    await expect.poll(() => page.evaluate(id => JSON.parse(localStorage.getItem('browseLogger:fixture')!)[id], threadId))
         .toMatchObject({ floor: 250, expireTime: now + 10_000 + 86_400_000, visit: { visitedAt: now + 10_000 } });
 
     await page.route('**/api/threads/124**', route =>
@@ -305,7 +305,7 @@ test('history keeps only the ten most recent topics and preserves older reading 
     await page.goto(`/forum/${forum.id}`, { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: /210楼/ }).waitFor();
     await page.evaluate(id => {
-        const log = JSON.parse(localStorage.getItem('browseLogger')!);
+        const log = JSON.parse(localStorage.getItem('browseLogger:fixture')!);
         const now = Date.now();
         for (let index = 1; index <= 12; index++) {
             const visitedAt = now - (13 - index) * 1000;
@@ -315,7 +315,7 @@ test('history keeps only the ten most recent topics and preserves older reading 
                 visit: { title: `历史主题 ${index}`, lastPage: 1, visitedAt },
             };
         }
-        localStorage.setItem('browseLogger', JSON.stringify(log));
+        localStorage.setItem('browseLogger:fixture', JSON.stringify(log));
     }, threadId);
 
     const dialog = await openHistory(page);
@@ -332,7 +332,7 @@ test('history keeps only the ten most recent topics and preserves older reading 
     await expect(updated.getByRole('listitem').first().getByRole('link', { name: thread.title })).toBeVisible();
     await expect(updated.getByRole('link', { name: '历史主题 3', exact: true })).toHaveCount(0);
     const saved = await page.evaluate(id => {
-        const log = JSON.parse(localStorage.getItem('browseLogger')!);
+        const log = JSON.parse(localStorage.getItem('browseLogger:fixture')!);
         return { count: Object.values(log).filter(entry => (entry as { visit?: unknown }).visit).length, older: log[id + 3] };
     }, threadId);
     expect(saved.count).toBe(10);
@@ -361,5 +361,5 @@ test('history follows the new-window setting and logout clears its reading progr
     await page.getByText('退出饼干', { exact: true }).click();
     await page.getByRole('button', { name: '确定', exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
-    expect(await page.evaluate(() => localStorage.getItem('browseLogger'))).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem('browseLogger:fixture'))).toBeNull();
 });

@@ -124,6 +124,28 @@ class RegistrationInviteTest extends TestCase
         $this->assertDatabaseHas('registration_invites', ['invite_code' => $newCode, 'email' => $email]);
     }
 
+    public function test_consumed_invite_still_delivers_credential_if_session_insert_fails(): void
+    {
+        config(['session.driver' => 'database']);
+        $this->app->forgetInstance('session.store');
+        $invite = $this->createInvite();
+        $this->browser();
+        DB::connection()->beforeExecuting(function ($sql) {
+            if (str_starts_with($sql, 'insert into `sessions`')) {
+                throw new RuntimeException('Session unavailable');
+            }
+        });
+
+        $data = $this->postJson('/api/invite/redeem', ['invite_code' => $invite->invite_code])
+            ->assertOk()->assertJsonPath('data.manual_login', true)
+            ->assertCookieMissing(config('session.cookie'))->json('data');
+
+        $this->redisKeys[] = 'new_user_'.$data['binggan'];
+        $this->assertSame($invite->fresh()->binggan, $data['binggan']);
+        $this->assertTrue($invite->fresh()->is_used);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
     public function test_redeems_on_a_closed_calendar_day_and_preserves_ordinary_ip_and_fingerprint_records(): void
     {
         $this->assertFalse(app(UserRegistrationService::class)->isOpen());
@@ -145,10 +167,10 @@ class RegistrationInviteTest extends TestCase
         $this->assertDatabaseHas('user_register', $fingerprint);
         Bus::assertDispatchedTimes(ProcessUserCreatedLocation::class, 2);
 
-        $this->postJson('/api/invite/redeem', ['invite_code' => $first->invite_code])
+        $this->browser()->postJson('/api/invite/redeem', ['invite_code' => $first->invite_code])
             ->assertOk()->assertJsonPath('code', ResponseCode::USER_REGISTER_FAIL);
         $this->assertDatabaseCount('users', 2);
-        $this->assertDatabaseCount('personal_access_tokens', 2);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 
     public function test_pause_keeps_the_code_unused_and_success_does_not_start_an_ip_cooldown(): void
@@ -156,7 +178,7 @@ class RegistrationInviteTest extends TestCase
         $invite = $this->createInvite();
         $this->setRegistrationEnabled(false);
 
-        $this->postJson('/api/invite/redeem', ['invite_code' => $invite->invite_code])
+        $this->browser()->postJson('/api/invite/redeem', ['invite_code' => $invite->invite_code])
             ->assertOk()->assertJsonPath('code', ResponseCode::USER_NEW_CLOSED);
         $this->assertFalse($invite->fresh()->is_used);
         $this->assertDatabaseCount('users', 0);
@@ -172,10 +194,10 @@ class RegistrationInviteTest extends TestCase
     {
         $invite = $this->createInvite(['expires_at' => now()]);
 
-        $this->postJson('/api/invite/redeem')->assertUnprocessable();
-        $this->postJson('/api/invite/redeem', ['invite_code' => 'invalid'])->assertUnprocessable();
+        $this->browser()->postJson('/api/invite/redeem')->assertUnprocessable();
+        $this->browser()->postJson('/api/invite/redeem', ['invite_code' => 'invalid'])->assertUnprocessable();
         foreach ([str_repeat('0', 32), $invite->invite_code] as $code) {
-            $this->postJson('/api/invite/redeem', ['invite_code' => $code])
+            $this->browser()->postJson('/api/invite/redeem', ['invite_code' => $code])
                 ->assertOk()->assertJsonPath('code', ResponseCode::USER_REGISTER_FAIL);
         }
 
@@ -187,17 +209,17 @@ class RegistrationInviteTest extends TestCase
     {
         $invite = $this->createInvite();
 
-        $this->postJson('/api/invite/redeem?invite_code='.$invite->invite_code)->assertUnprocessable();
+        $this->browser()->postJson('/api/invite/redeem?invite_code='.$invite->invite_code)->assertUnprocessable();
 
         $this->assertFalse($invite->fresh()->is_used);
     }
 
     public function test_signed_in_user_cannot_consume_an_invite(): void
     {
-        $token = User::factory()->create()->createToken('existing', ['normal'])->plainTextToken;
+        $token = User::factory()->create();
         $invite = $this->createInvite();
 
-        $this->withToken($token)->postJson('/api/invite/redeem', ['invite_code' => $invite->invite_code])
+        $this->browser($token)->postJson('/api/invite/redeem', ['invite_code' => $invite->invite_code])
             ->assertOk()->assertJsonPath('code', ResponseCode::USER_CANNOT);
 
         $this->assertFalse($invite->fresh()->is_used);
@@ -209,7 +231,7 @@ class RegistrationInviteTest extends TestCase
         $invite = $this->createInvite();
         $this->partialMock(UserRegistrationService::class)->shouldReceive('markNewUser')->once()->andReturn(false);
 
-        $this->postJson('/api/invite/redeem', ['invite_code' => $invite->invite_code])
+        $this->browser()->postJson('/api/invite/redeem', ['invite_code' => $invite->invite_code])
             ->assertOk()->assertJsonPath('code', ResponseCode::DEFAULT);
 
         $this->assertFalse($invite->fresh()->is_used);
@@ -226,7 +248,7 @@ class RegistrationInviteTest extends TestCase
         );
         Log::spy();
 
-        $this->postJson('/api/invite/redeem', ['invite_code' => $code])
+        $this->browser()->postJson('/api/invite/redeem', ['invite_code' => $code])
             ->assertStatus(500)->assertExactJson([
                 'code' => ResponseCode::DATABASE_FAILED,
                 'message' => '暂时无法处理邀请码，请稍后再试。',
@@ -260,20 +282,18 @@ class RegistrationInviteTest extends TestCase
 
     private function redeem(RegistrationInvite $invite, string $ip): User
     {
-        $data = $this->withServerVariables(['REMOTE_ADDR' => $ip])
+        $data = $this->browser()->withServerVariables(['REMOTE_ADDR' => $ip])
             ->postJson('/api/invite/redeem', ['invite_code' => ' '.$invite->invite_code.' '])
             ->assertOk()->assertJsonPath('code', ResponseCode::SUCCESS)->json('data');
         $binggan = $data['binggan'];
         $this->redisKeys[] = 'new_user_'.$binggan;
         $user = User::where('binggan', $binggan)->firstOrFail();
-        $token = PersonalAccessToken::findToken($data['token']);
+        $this->assertArrayNotHasKey('token', $data);
+        $this->assertAuthenticatedAs($user, 'web');
 
         $this->assertSame($ip, $user->created_ip);
         $this->assertNull($user->created_UUID);
         $this->assertSame(300, $user->coin);
-        $this->assertSame($user->id, $token->tokenable_id);
-        $this->assertSame(['normal'], $token->abilities);
-        $this->assertSame('web', $token->client_type);
         $this->assertGreaterThan(86390, Redis::ttl('new_user_'.$binggan));
         $this->assertDatabaseHas('registration_invites', [
             'id' => $invite->id,

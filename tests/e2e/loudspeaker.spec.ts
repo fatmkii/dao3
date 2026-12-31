@@ -1,3 +1,4 @@
+import { mockSession } from './fixtures/session';
 import { expect, test } from '@playwright/test';
 
 function userDataResponse() {
@@ -30,10 +31,9 @@ test('loudspeaker page switches between a seven-day range and all owned loudspea
     const loudspeakerRequests: URL[] = [];
 
     await page.clock.install({ time: new Date('2026-09-03T04:00:00Z') });
+    await mockSession(page);
     await page.addInitScript(() => {
-        localStorage.setItem('Binggan', 'loudspeaker_owner');
-        localStorage.setItem('Token', 'test-token');
-        localStorage.setItem('userMyEmoji:loudspeaker_owner', JSON.stringify({
+        localStorage.setItem('sessionEmoji:fixture', JSON.stringify({
             version: null,
             emojis: [],
         }));
@@ -72,7 +72,6 @@ test('loudspeaker page switches between a seven-day range and all owned loudspea
     await expect.poll(() => loudspeakerRequests.length).toBe(1);
 
     expect(Object.fromEntries(loudspeakerRequests[0].searchParams)).toEqual({
-        binggan: 'loudspeaker_owner',
         mode: 'range',
         date_start: '2026-09-03',
         date_end: '2026-09-09',
@@ -94,7 +93,6 @@ test('loudspeaker page switches between a seven-day range and all owned loudspea
     await expect.poll(() => loudspeakerRequests.length).toBe(2);
 
     expect(Object.fromEntries(loudspeakerRequests[1].searchParams)).toEqual({
-        binggan: 'loudspeaker_owner',
         mode: 'range',
         date_start: '2026-09-15',
         date_end: '2026-09-21',
@@ -106,7 +104,6 @@ test('loudspeaker page switches between a seven-day range and all owned loudspea
     await expect(page.getByText('远期预约的大喇叭')).toBeVisible();
     await expect.poll(() => loudspeakerRequests.length).toBe(3);
     expect(Object.fromEntries(loudspeakerRequests[2].searchParams)).toEqual({
-        binggan: 'loudspeaker_owner',
         mode: 'mine',
     });
 
@@ -116,7 +113,6 @@ test('loudspeaker page switches between a seven-day range and all owned loudspea
     await expect(page.getByText('范围内的大喇叭')).toBeVisible();
     await expect.poll(() => loudspeakerRequests.length).toBe(4);
     expect(Object.fromEntries(loudspeakerRequests[3].searchParams)).toEqual({
-        binggan: 'loudspeaker_owner',
         mode: 'range',
         date_start: '2026-09-15',
         date_end: '2026-09-21',

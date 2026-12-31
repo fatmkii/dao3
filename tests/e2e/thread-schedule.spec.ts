@@ -1,12 +1,11 @@
+import { mockSession } from './fixtures/session';
 import { expect, test, type Page } from '@playwright/test';
 
 async function openComposer(page: Page, time: string) {
     await page.clock.setFixedTime(new Date(time));
-    await page.addInitScript(() => {
-        localStorage.setItem('Binggan', 'schedule_test');
-        localStorage.setItem('Token', 'test-token');
-    });
+    await mockSession(page);
     await page.route('**://*/api/**', async route => {
+        if (new URL(route.request().url()).pathname === '/api/session') return route.fallback();
         const path = new URL(route.request().url()).pathname;
         let data: unknown = [];
         if (path === '/api/user/show') data = {

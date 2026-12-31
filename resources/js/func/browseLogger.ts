@@ -1,4 +1,5 @@
-import { getAccessToken, getBinggan, getScopedLocalStorage, isAndroidApp } from '@/js/androidAuth'
+import { loginContext } from '@/js/webSession'
+import { androidNamespace, getScopedLocalStorage, isAndroidApp } from '@/js/androidAuth'
 import { computed, readonly, shallowRef } from 'vue'
 
 export interface BrowseMetadata {
@@ -13,7 +14,7 @@ interface BrowseLogEntry {
 
 type BrowseLog = Record<number, BrowseLogEntry | undefined>
 
-const storageKey = 'browseLogger'
+let storageKey = 'browseLogger'
 const day = 24 * 60 * 60 * 1000
 const historyLimit = 10
 const storage = getScopedLocalStorage()
@@ -113,14 +114,13 @@ export function clearBrowseLogger() {
 
 export function useBrowseLogger() {
     if (!accountIsCurrent) {
-        const binggan = getBinggan()
-        const token = getAccessToken()
-        accountIsCurrent = () => Boolean(binggan && token && binggan === getBinggan() &&
-            (isAndroidApp() || token === getAccessToken()))
+        const context = androidNamespace() ?? loginContext()
+        if (!isAndroidApp()) storageKey = 'browseLogger:' + context
+        accountIsCurrent = () => Boolean(context && context === (androidNamespace() ?? loginContext()))
+        window.addEventListener('forum-session-ended', clearBrowseLogger)
         reload()
         window.addEventListener('storage', (event) => {
-            if (event.key === null || event.key === storageKey || event.key.endsWith(':' + storageKey) ||
-                event.key === 'Binggan' || event.key === 'Token') reload()
+            if (event.key === null || event.key === storageKey || event.key.endsWith(':' + storageKey)) reload()
         })
     }
 

@@ -1,13 +1,13 @@
+import { mockSession } from './fixtures/session';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
 const captchaImage = readFileSync(new URL('./fixtures/captcha.png', import.meta.url)).toString('base64');
 
 async function openThread(page: Page, admin = 0) {
+    await mockSession(page);
     await page.addInitScript(() => {
-        localStorage.setItem('Binggan', 'captcha_test');
-        localStorage.setItem('Token', 'test-token');
-        localStorage.setItem('userMyEmoji:captcha_test', JSON.stringify({ version: null, emojis: [] }));
+        localStorage.setItem('sessionEmoji:fixture', JSON.stringify({ version: null, emojis: [] }));
     });
     await page.route('**/api/user/show', route => route.fulfill({ json: {
         code: 200, message: 'success', data: {
@@ -74,7 +74,7 @@ test('验证码答错换图后成功，每次解锁只重试一条回复', async
     });
     await page.route('**/api/captcha', route => {
         expect(new URL(route.request().url()).search).toBe('');
-        expect(route.request().headers().authorization).toBe('Bearer test-token');
+        expect(route.request().headers().authorization).toBeUndefined();
         captchaRequests++;
         return route.fulfill({ json: {
             code: 200, message: 'success', data: {

@@ -37,7 +37,6 @@ class PostController extends Controller
     public function create(Request $request)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'forum_id' => 'required|integer',
             'thread_id' => 'required|integer',
             'content' => 'required|string|max:20000',
@@ -68,7 +67,7 @@ class PostController extends Controller
         //确认是否冒充管理员发帖
         if (
             $request->post_with_admin == true &&
-            !in_array($request->forum_id, $user->AdminPermissions->forums)
+            ($thread->forum_id != $request->forum_id || ! $user->managesForum($thread->forum_id))
         ) {
             return response()->json(
                 [
@@ -80,7 +79,7 @@ class PostController extends Controller
 
         //判断是否达到可以访问板块的最少奥利奥
         if ($forum->accessible_coin > 0) {
-            if ($user->getCoin() < $forum->accessible_coin && !(in_array($user->admin, [99, 20, 10]))) {
+            if ($user->getCoin() < $forum->accessible_coin && ! ($user->allowsAdmin('admin'))) {
                 return response()->json([
                     'code' => ResponseCode::THREAD_UNAUTHORIZED,
                     'message' => sprintf("本小岛需要拥有大于%u奥利奥才能查看喔", $forum->accessible_coin),
@@ -90,7 +89,7 @@ class PostController extends Controller
 
         //判断奥利奥锁定权限贴
         if ($thread->locked_by_coin > 0) {
-            if ($user->getCoin() < $thread->locked_by_coin && !(in_array($user->admin, [99, 20, 10]))) {
+            if ($user->getCoin() < $thread->locked_by_coin && ! ($user->allowsAdmin('admin'))) {
                 return response()->json([
                     'code' => ResponseCode::THREAD_UNAUTHORIZED,
                     'message' => sprintf("本贴需要拥有大于%u奥利奥才能查看喔", $thread->locked_by_coin),
@@ -100,7 +99,7 @@ class PostController extends Controller
 
         //判断是否私密主题 
         if ($thread->is_private == true) {
-            if ($user->binggan != $thread->created_binggan && $user->admin != 99) {
+            if ($user->binggan != $thread->created_binggan && ! $user->allowsAdmin('super_admin')) {
                 return response()->json([
                     'code' => ResponseCode::THREAD_IS_PRIVATE,
                     'message' => '本贴是私密主题，只有发帖者可以查看喔',
@@ -303,7 +302,7 @@ class PostController extends Controller
                     'message' => '本小岛需要饼干才能查看喔',
                 ]);
             }
-            if ($user->getCoin() < $CurrentForum->accessible_coin && !(in_array($user->admin, [99, 20, 10]))) {
+            if ($user->getCoin() < $CurrentForum->accessible_coin && ! ($user->allowsAdmin('admin'))) {
                 return response()->json([
                     'code' => ResponseCode::THREAD_UNAUTHORIZED,
                     'message' => sprintf("本小岛需要拥有大于%u奥利奥才能查看喔", $CurrentForum->accessible_coin),
@@ -319,7 +318,7 @@ class PostController extends Controller
                     'message' => '本贴需要饼干才能查看喔',
                 ]);
             }
-            if ($user->getCoin() < $CurrentThread->locked_by_coin && !(in_array($user->admin, [99, 20, 10]))) {
+            if ($user->getCoin() < $CurrentThread->locked_by_coin && ! ($user->allowsAdmin('admin'))) {
                 return response()->json([
                     'code' => ResponseCode::THREAD_UNAUTHORIZED,
                     'message' => sprintf("本贴需要拥有大于%u奥利奥才能查看喔", $CurrentThread->locked_by_coin),
@@ -335,7 +334,7 @@ class PostController extends Controller
                     'message' => '本贴需要饼干才能查看喔',
                 ]);
             }
-            if ($user->binggan != $CurrentThread->created_binggan && $user->admin != 99) {
+            if ($user->binggan != $CurrentThread->created_binggan && ! $user->allowsAdmin('super_admin')) {
                 return response()->json([
                     'code' => ResponseCode::THREAD_IS_PRIVATE,
                     'message' => '本贴是私密主题，只有发帖者可以查看喔',
@@ -350,7 +349,7 @@ class PostController extends Controller
             case 1: //按照8点日清模式
                 //新日清判断模式
                 if ($CurrentThread->has_nissined == True) {
-                    if ($user != null && $user->admin == 99) {
+                    if ($user != null && $user->allowsAdmin('super_admin')) {
                         break;
                     } else {
                         return response()->json([
@@ -366,7 +365,7 @@ class PostController extends Controller
                     && $CurrentThread->nissin_date < Carbon::now()
                     && $CurrentThread->sub_id == 0
                 ) {
-                    if ($user != null && $user->admin == 99) {
+                    if ($user != null && $user->allowsAdmin('super_admin')) {
                         break;
                     } else {
                         return response()->json([
@@ -386,9 +385,9 @@ class PostController extends Controller
         $user = $request->user();
         $readerBinggan = $user->binggan;
         $readerId = $user->id;
-        $includeOwnership = $request->query('binggan') === $readerBinggan;
+        $includeOwnership = $readerBinggan !== null && $request->query('binggan', $readerBinggan) === $readerBinggan;
         $antiJingfen = $thread->anti_jingfen;
-        $showAuthorBinggan = $user->admin == 99;
+        $showAuthorBinggan = $user->allowsAdmin('super_admin');
 
         foreach ($posts as $post) {
             if ($includeOwnership) {
@@ -431,7 +430,6 @@ class PostController extends Controller
     public function destroy(Request $request, $id)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'thread_id' => 'required|integer',
         ]);
 
@@ -447,7 +445,6 @@ class PostController extends Controller
                     'data' => [
                         'post_id' => $id,
                         // 'created_binggan' => $post->created_binggan,
-                        '$request->binggan' => $user->binggan,
                     ]
                 ],
             );
@@ -516,7 +513,6 @@ class PostController extends Controller
     public function recover(Request $request, $id)
     {
         $request->validate([
-            'binggan' => 'required|string',
             'thread_id' => 'required|integer',
         ]);
 
@@ -532,7 +528,6 @@ class PostController extends Controller
                     'data' => [
                         'post_id' => $id,
                         // 'created_binggan' => $post->created_binggan,
-                        '$request->binggan' => $user->binggan,
                     ]
                 ],
             );
@@ -604,7 +599,6 @@ class PostController extends Controller
     {
         $request->validate([
             'recording_id' => 'prohibited',
-            'binggan' => 'required|string',
             'forum_id' => 'required|integer',
             'thread_id' => 'required|integer',
             'roll_name' => 'nullable|string|max:255',

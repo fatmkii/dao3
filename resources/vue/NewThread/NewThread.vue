@@ -55,6 +55,7 @@
 </template>
 
 <script setup lang="ts">
+import { useSessionRecheckOnActivation } from '@/js/webSession'
 import { newThreadParams, newThreadPoster } from '@/api/methods/threads'
 import showDialog from '@/js/func/showDialog'
 import { useCommonStore } from '@/stores/common'
@@ -77,6 +78,7 @@ const tabValue = ref<string>()//功能选项tabs
 const threadTypeSeleted = ref<threadType>('normal')
 const postInputCom = ref<InstanceType<typeof PostInput> | null>(null)//输入框组件的ref
 
+useSessionRecheckOnActivation()
 //用teleport组件替代掉topbar的“小火锅”
 onActivated(() => {
     commonStore.showTopbarNav = false//使Topbar的“小火锅”隐藏
@@ -117,7 +119,6 @@ function newThreadHandle(content: contentCommit, resolve: (value: any) => void) 
     // 请求参数
     let params: newThreadParams
     params = {
-        binggan: userStore.binggan!,
         forum_id: props.forumId,
         title: content.titleInput,
         content: content.contentInput,

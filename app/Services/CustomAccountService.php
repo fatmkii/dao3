@@ -28,6 +28,8 @@ class CustomAccountService
         }
 
         $created = DB::transaction(function () use ($origin, $binggan, $password, $transfer, $ip) {
+            $origin = User::lockForUpdate()->findOrFail($origin->id);
+            abort_unless($origin->loginAllowed(), 401);
             $new = new User;
             $new->binggan = $binggan;
             $new->created_ip = $ip;
@@ -53,7 +55,7 @@ class CustomAccountService
 
             if ($transfer) {
                 $this->transfer($origin, $new);
-                $this->sessions->revokeAllForUser($origin);
+                $this->sessions->revokeAllForUser($origin, 'transfer');
             }
 
             return $new;

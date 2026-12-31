@@ -10,7 +10,7 @@
         </n-dropdown>
         <n-dropdown v-if="userStore.userLoginStatus" :trigger="commonStore.isMobile ? 'click' : 'hover'"
             :options="userOptions">
-            <img src="/ui/user-center.png" @mouseenter="refreshUserData" class="img-icon">
+            <img src="/ui/user-center.png" class="img-icon">
         </n-dropdown>
         <f-button type="primary" v-if="!isAndroidApp && !userStore.userDataLoading && !userStore.userLoginStatus"
             @click="LoginModalCom?.show">
@@ -25,6 +25,7 @@
 
 
 <script setup lang="ts">
+import { draftText, draftMessage } from '@/js/func/drafts'
 import { userLogoutPoster } from '@/api/methods/auth';
 import { useAndroidAppBridge } from '@/composables/useAndroidAppBridge';
 import { userLogout } from '@/js/func/logout';
@@ -183,37 +184,32 @@ const userOptions = computed(() => {
 
 //登出操作
 function logoutHandle() {
+    let pending = false
     const dialogArgs = {
         title: '退出饼干',
         closable: false,
-        content: `确定要退出饼干吗？请务必先记下自己的饼干喔。`,
+        content: draftMessage('确定要退出饼干吗？请务必先记下自己的饼干喔。', draftText()),
         positiveText: '确定',
         negativeText: '取消',
         onPositiveClick: () => {
-            userLogoutPoster(userStore.binggan!).then(() => {
-                userLogout()
-                window.location.href = "/"; //因为希望重头刷新整个程序状态，所以用js原生的重定向，而不是Vuerouter的push
+            if (pending) return false
+            pending = true
+            return userLogoutPoster().then(userLogout).catch(() => {
+                pending = false
+                return false
             })
         },
     }
     window.$dialog.warning(dialogArgs)
 }
 
-//鼠标hover（mouseenter事件）时刷新user data（主要是刷新olo）
-function refreshUserData() {
-    userStore.refreshUserData()
+function callRegisterHintModal(value: string) {
+    registerHintModalCom.value?.show(value)
 }
-
-//呼出申请饼干成功的提示modal
-function callRegisterHintModal() {
-    registerHintModalCom.value?.show()
-}
-
 
 onMounted(async () => {
     await router.isReady()
-    if (!isAndroidApp.value && !(localStorage.getItem('Binggan') && localStorage.getItem('Token')) && route.path === '/') {
-        //当没有localstorage没有登录信息，且路由在首页时，自动弹出登录modal
+    if (!isAndroidApp.value && !userStore.userLoginStatus && route.path === '/') {
         LoginModalCom.value?.show()
     }
 })
