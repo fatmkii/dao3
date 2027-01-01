@@ -14,7 +14,7 @@ function toggle(event: Event) {
     <span class="blackout" role="button" tabindex="0" :aria-expanded="revealed"
         :aria-label="revealed ? '重新涂黑内容' : '显示涂黑内容'"
         @click="toggle" @keydown.enter.self="toggle" @keydown.space.self="toggle">
-        <span :inert="!revealed"><slot /></span>
+        <span :inert="revealed ? undefined : true"><slot /></span>
     </span>
 </template>
 
@@ -26,7 +26,7 @@ function toggle(event: Event) {
 .blackout[aria-expanded="false"] {
     background: #000;
 }
-.blackout > span[inert] {
+.blackout[aria-expanded="false"] > span {
     opacity: 0;
     pointer-events: none;
     user-select: none;

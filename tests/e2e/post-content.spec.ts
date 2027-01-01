@@ -464,6 +464,23 @@ test('mixed posts fold nested BBCode audio and ignore literal or removed media',
     await expect(page.getByText('音视频折叠（点击展开）')).toHaveCount(0);
 });
 
+test('blackout toggles opacity without native inert support', async ({ page }) => {
+    await page.addInitScript(() => Reflect.deleteProperty(HTMLElement.prototype, 'inert'));
+    await openThread(page, [
+        { content_version: 0, content: '楼主' },
+        { content_version: 2, content: '[blackout]答案[/blackout]' },
+    ]);
+    const mask = page.locator('#f_1 .blackout');
+    const text = mask.locator(':scope > span');
+    await expect(text).toHaveCSS('opacity', '0');
+    await mask.click();
+    await expect(mask).toHaveAttribute('aria-expanded', 'true');
+    await expect(text).toHaveCSS('opacity', '1');
+    await expect(text).not.toHaveAttribute('inert');
+    await mask.click();
+    await expect(text).toHaveCSS('opacity', '0');
+});
+
 test('blackout hides formatted text until revealed in replies and preview', async ({ page }) => {
     await openThread(page, [
         { content_version: 0, content: '楼主' },
